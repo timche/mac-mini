@@ -92,11 +92,6 @@ func (b *box) moveBrew(name, from, to string) {
 	b.says("brew list --cask --versions", "")
 }
 
-func (b *box) moveCore(from, to string) {
-	b.says("hc -V", "hc "+from)
-	b.saysNext("hc -V", "hc "+to)
-}
-
 // What `pip show` says a package in one of mise's pythons is at, before an upgrade and after.
 func (b *box) movePip(exe, pkg, from, to string) {
 	b.says(exe+" -m pip show "+pkg, "Name: "+pkg+"\nVersion: "+from+"\n")
@@ -218,7 +213,6 @@ func (b *box) incidents() []discord.Outgoing {
 // permanently mid-merge.
 func (b *box) current() {
 	b.says("mise --version", "2026.10.11 macos-arm64 (2026-10-15)")
-	b.says("hc -V", "hc 0.1.17")
 	b.says("softwareupdate --list", "No new software available.")
 	b.says(appleInstallCall, nothingToInstall)
 

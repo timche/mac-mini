@@ -3,7 +3,6 @@ package update
 import (
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -43,7 +42,6 @@ const (
 	stepBrewUp       = "brew upgrade"
 	stepBrewClean    = "brew cleanup"
 	stepTailscale    = "tailscale restart"
-	stepCore         = "hc update"
 	stepAppleInstall = "softwareupdate install"
 	stepApple        = "softwareupdate list"
 )
@@ -375,68 +373,6 @@ func (u *updater) tailscaleBackend() string {
 		}
 	}
 	return state
-}
-
-// herdr-core from its own installer, for the reason mise is: `hc update` replaces the binary
-// it is running from, so nothing else can move it. It restarts the core itself, keeping the
-// core's starting environment, and the terminals keep running. It runs in a terminal of its
-// own, for the App Management grant InTerminal explains.
-func (u *updater) core() {
-	before := u.coreVersion()
-
-	if u.dry {
-		u.say("herdr-core is %s; would run hc update", before)
-		return
-	}
-
-	if out := u.deps.Run(coreUpdate); !out.OK {
-		u.failed(Failure{Step: stepCore, Detail: out.Text})
-		return
-	}
-
-	u.coreUpdated(before)
-}
-
-var coreUpdate = Command{Name: "hc", Args: []string{"update"}, Timeout: selfUpdate, InTerminal: true}
-
-// What an `hc update` that succeeded leaves to check. A terminal answers to the holder that
-// started it, so a core that moved can leave older terminals without their grants, and
-// herdr-core's own notes say macOS may ask about Local Network again. That prompt waits on the
-// Mac's screen and nothing here can answer or see it, so every move goes to Tim. Full Disk Access
-// is the one grant a plain `ls` can read, and only a new terminal shows what the current holder has:
-// `hc exec` runs under the core, which answers for itself rather than for a holder.
-func (u *updater) coreUpdated(before string) {
-	after := u.coreVersion()
-	u.move("herdr-core", before, after)
-
-	if before == "" || after == "" || before == after {
-		return
-	}
-
-	if out := u.deps.Run(Command{
-		Name: "hc", Args: []string{"run", "--no-parent", "--no-notify", "--rm", "/bin/ls",
-			filepath.Join(u.cfg.Home, "Library", "Safari")},
-		Timeout: quick,
-	}); !out.OK {
-		u.waits("a new hc terminal cannot read " + wording.CodeSpan("~/Library/Safari") +
-			" after herdr-core moved to " + after + ", so Herdr Core.app has lost Full Disk Access: " +
-			"check its grants in System Settings > Privacy & Security")
-	}
-
-	u.waits("herdr-core moved to " + after + ": allow Local Network if the Mac's screen is asking, " +
-		"and reopen terminals started before the update if one has lost access")
-}
-
-func (u *updater) coreVersion() string {
-	out := u.deps.Run(Command{Name: "hc", Args: []string{"-V"}, Timeout: quick})
-	if !out.OK {
-		return ""
-	}
-	line := strings.Fields(firstLine(out.Stdout))
-	if len(line) == 0 {
-		return ""
-	}
-	return line[len(line)-1]
 }
 
 // The half of Apple's updates a Mac with nobody at it can take: a Safari or a command-line-tools

@@ -102,11 +102,12 @@ var messageKinds = []struct {
 	{
 		name:   "a night with something waiting on Tim",
 		marker: wording.MarkerDegraded,
-		wants:  []string{"**Needs you:**", "herdr-core moved to 0.1.18: allow Local Network", "needs you"},
+		wants:  []string{"**Needs you:**", "the root helper has no `install-apple-updates` action yet", "needs you"},
 		render: func(t *testing.T) string {
 			b := newBox(t)
 			b.current()
-			b.moveCore("0.1.17", "0.1.18")
+			b.fails(appleInstallCall, "claude-root: not an allowed action: install-apple-updates\n"+
+				"claude-root --list says what it allows.")
 			b.update(false)
 			return b.summary()
 		},
@@ -114,20 +115,20 @@ var messageKinds = []struct {
 	{
 		name:   "a step that works again",
 		marker: wording.MarkerRecovered,
-		wants:  []string{"can update herdr-core again", "**Step:**", "**Failing since:**", "Incident update-1"},
+		wants:  []string{"can fetch Homebrew's formulae again", "**Step:**", "**Failing since:**", "Incident update-1"},
 		render: func(t *testing.T) string {
 			b := newBox(t)
 			b.current()
-			b.fails("hc update", "hc: the release could not be downloaded")
+			b.fails("brew update", "fatal: unable to access https://github.com/Homebrew/brew")
 			b.update(false)
 
 			// What the five-minute check wrote back after raising it, which is the whole of how
 			// the update knows where to say the step works again.
-			b.raised(stepCore, "update-1", "thread-1")
+			b.raised(stepBrewUpdate, "update-1", "thread-1")
 
 			b.sent = nil
 			b.now = b.now.Add(26 * time.Hour)
-			delete(b.answers, "hc update")
+			delete(b.answers, "brew update")
 			b.update(false)
 
 			cleared := b.incidents()

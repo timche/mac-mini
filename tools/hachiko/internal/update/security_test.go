@@ -73,7 +73,6 @@ func TestOnlyTheFiveShapesOfTargetAreTaken(t *testing.T) {
 		"brew:aria2",
 		"pip:3.15.0:certifi",
 		MiseSelfTarget,
-		CoreTarget,
 	} {
 		harness.Equal(t, ValidTarget(target), true, "whether "+target+" is a target")
 	}
@@ -213,31 +212,6 @@ func TestAFailedSecurityStepWithNothingToSuggestSaysNothingAsksAgain(t *testing.
 	harness.Wants(t, failing[0].Action, "`hachiko update --security`")
 }
 
-// The one target that is its own installer: an advisory about herdr-core is answered by
-// `hc update` and nothing else.
-func TestTheCoreTargetUpdatesTheCore(t *testing.T) {
-	b := newBox(t)
-	b.moveCore("0.1.17", "0.1.18")
-
-	b.security(false, CoreTarget)
-
-	var found bool
-	for _, cmd := range b.run {
-		if cmd.line() == "hc update" {
-			found = true
-			if !cmd.InTerminal {
-				t.Error("hc update ran as hachiko's child, which App Management refuses")
-			}
-		}
-	}
-	if !found {
-		t.Fatal("hc update was never run")
-	}
-	harness.Wants(t, b.summary(), "`herdr-core` 0.1.17 → 0.1.18")
-}
-
-// There is a python per version here and `pip install` upgrades whichever interpreter ran it,
-// so the wrong one would report success and leave the fault where it was.
 func TestAPipTargetIsUpgradedInThePythonTheTargetNames(t *testing.T) {
 	installed := home + "/.local/share/mise/installs/python/3.15.0"
 	python3 := installed + "/bin/python3"
@@ -402,15 +376,14 @@ func TestADrySecurityUpgradeChangesNothing(t *testing.T) {
 	b := newBox(t)
 	b.miseHas("node", "24.21.0")
 	b.says("mise --version", "2026.10.11 macos-arm64 (2026-10-15)")
-	b.says("hc -V", "hc 0.1.17")
 	b.says("brew list --versions", "aria2 1.37.0\n")
 	b.lockfilesMoved()
 
-	b.security(true, "mise:node", "brew:aria2", MiseSelfTarget, CoreTarget)
+	b.security(true, "mise:node", "brew:aria2", MiseSelfTarget)
 
 	for _, call := range b.calls {
 		for _, forbidden := range []string{"up -C", "self-update", "brew upgrade", "brew cleanup",
-			"hc update", "pip install", "commit", "push"} {
+			"pip install", "commit", "push"} {
 			if strings.Contains(call, forbidden) {
 				t.Errorf("a dry run ran %q", call)
 			}

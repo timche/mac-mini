@@ -59,17 +59,16 @@ const (
 	// interpreter runs it, so the target is `pip:<python>:<package>`.
 	targetPip = "pip:"
 
-	// And the two that are one thing each, so there is no name after them.
+	// And the one that is one thing, so there is no name after it.
 	MiseSelfTarget = "mise-self"
-	CoreTarget     = "herdr-core"
 )
 
-// Whether a target is one of the five shapes, with a name this would pass to a tool. Checked
+// Whether a target is one of the four shapes, with a name this would pass to a tool. Checked
 // before a run takes any of them, because what reaches it is a command a person or a session
 // can type: `hachiko update --security` takes these and nothing else.
 func ValidTarget(target string) bool {
 	switch {
-	case target == MiseSelfTarget || target == CoreTarget:
+	case target == MiseSelfTarget:
 		return true
 	case strings.HasPrefix(target, targetMise):
 		return targetName.MatchString(strings.TrimPrefix(target, targetMise))
@@ -172,8 +171,6 @@ func (u *updater) securitySteps() []string {
 		switch {
 		case target == MiseSelfTarget:
 			u.securityMiseSelf()
-		case target == CoreTarget:
-			u.securityCore()
 		case strings.HasPrefix(target, targetMise):
 			tool := strings.TrimPrefix(target, targetMise)
 			if u.securityMiseTool(tool) {
@@ -418,25 +415,6 @@ func (u *updater) pythonAt(version string) string {
 		}
 	}
 	return ""
-}
-
-// herdr-core, which has no hold to bypass: it is its own installer and takes whatever its
-// latest release is. It restarts the core itself and leaves the terminals running, and the
-// checks that follow are the night's own.
-func (u *updater) securityCore() {
-	before := u.coreVersion()
-
-	if u.dry {
-		u.say("herdr-core is %s; would run hc update", before)
-		return
-	}
-
-	if out := u.deps.Run(coreUpdate); !out.OK {
-		u.failed(Failure{Step: stepSecurity, Detail: out.Text})
-		return
-	}
-
-	u.coreUpdated(before)
 }
 
 // Which steps this run is answerable for. A night's run attempts every one of them, so a step

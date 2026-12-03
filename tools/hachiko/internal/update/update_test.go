@@ -2,9 +2,7 @@ package update
 
 import (
 	"errors"
-	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -123,7 +121,6 @@ func TestEveryStepRunsInOrder(t *testing.T) {
 		"brew update",
 		"brew upgrade",
 		"brew cleanup",
-		"hc update",
 		appleInstallCall,
 		"softwareupdate --list",
 	}
@@ -149,7 +146,7 @@ func TestADryRunChangesNothing(t *testing.T) {
 
 	for _, call := range b.calls {
 		for _, forbidden := range []string{"up -C", "self-update", "brew upgrade", "brew cleanup",
-			"hc update", "pull", "commit", "push", "claude-root"} {
+			"pull", "commit", "push", "claude-root"} {
 			if strings.Contains(call, forbidden) {
 				t.Errorf("a dry run ran %q", call)
 			}
@@ -445,267 +442,19 @@ func TestACleanupThatFailsNamesTheKeg(t *testing.T) {
 	harness.Wants(t, b.summary(), "- `brew cleanup`: could not clear what Homebrew replaced\n```\nPermission denied @ apply2files")
 }
 
-// `hc update` restarts the core itself, keeping its starting environment, and the terminals keep
-// running — so nothing here restarts anything.
-func TestTheCoreIsUpdatedAndNothingIsRestartedByHand(t *testing.T) {
-	b := newBox(t)
-	b.current()
-	b.moveCore("0.1.17", "0.1.18")
-
-	b.update(false)
-
-	harness.Wants(t, b.summary(), "`herdr-core` 0.1.17 → 0.1.18")
-
-	for _, call := range b.calls {
-		if strings.Contains(call, "hc server") || strings.Contains(call, "kickstart") {
-			t.Errorf("the core was restarted by hand: %q", call)
-		}
-	}
-}
-
-// A prompt on the Mac's screen is invisible from here, so a core that moved is always Tim's to look at.
-func TestACoreThatMovedIsSaidToTim(t *testing.T) {
-	b := newBox(t)
-	b.current()
-	b.moveCore("0.1.17", "0.1.18")
-
-	b.update(false)
-
-	harness.Wants(t, b.summary(), "herdr-core moved to 0.1.18: allow Local Network")
-	if strings.Contains(b.summary(), "has lost Full Disk Access") {
-		t.Fatalf("a terminal that could read the folder was reported as having lost access:\n%s", b.summary())
-	}
-}
-
-func TestACoreThatStayedPutAsksNothing(t *testing.T) {
-	b := newBox(t)
-	b.current()
-
-	b.update(false)
-
-	if strings.Contains(b.summary(), "herdr-core moved to") {
-		t.Fatalf("a core that did not move was reported:\n%s", b.summary())
-	}
-	if len(b.matching("hc run")) != 0 {
-		t.Fatalf("a core that did not move was probed: %v", b.matching("hc run"))
-	}
-}
-
-func TestANewTerminalWithoutFullDiskAccessIsSaidToTim(t *testing.T) {
-	b := newBox(t)
-	b.current()
-	b.moveCore("0.1.17", "0.1.18")
-	b.fails("hc run --no-parent --no-notify --rm /bin/ls "+filepath.Join(b.cfg.Home, "Library", "Safari"),
-		"ls: Operation not permitted")
-
-	b.update(false)
-
-	harness.Wants(t, b.summary(), "Herdr Core.app has lost Full Disk Access")
-}
-
-// The updates Apple has waiting that restart nothing are the Mac's own to install, and each
-// one has a version it is now at and none it came from — softwareupdate saying what is waiting
-// and nothing about what is already there.
-func TestTheAppleUpdatesThatNeedNoRestartAreInstalled(t *testing.T) {
-	b := newBox(t)
-	b.current()
-	b.installedApple("installed: Safari, 26.2", "installed: Command Line Tools for Xcode, 26.2")
-
-	u := b.update(false)
-
-	harness.Equal(t, len(u.moved), 2, "things that moved")
-	harness.Wants(t, b.summary(), "ℹ️ Nightly update: 2 versions moved")
-	harness.Wants(t, b.summary(), "- `Safari` → 26.2")
-	harness.Wants(t, b.summary(), "- `Command Line Tools for Xcode` → 26.2")
-	harness.Lacks(t, b.summary(), labelNeedsYou)
-	harness.Wants(t, b.log.String(), "Safari was installed at 26.2")
-}
-
-// Which has to happen before what is waiting is read, or the summary asks Tim to install a
-// Safari that went in half a minute earlier.
-func TestWhatIsWaitingIsReadAfterTheInstall(t *testing.T) {
-	b := newBox(t)
-	b.current()
-	b.installedApple("installed: Safari, 26.2")
-	b.says("softwareupdate --list",
-		"	Title: macOS 27.2, Version: 27.2, Size: 7101234KiB, Recommended: YES, Action: restart,\n")
-
-	b.update(false)
-
-	harness.Wants(t, b.summary(), "⚠️ Nightly update: 1 version moved, 1 needs you")
-	harness.Wants(t, b.summary(), "- `macOS 27.2` is waiting and restarts the Mac")
-	harness.Wants(t, b.summary(), "- `Safari` → 26.2")
-
-	installed, listed := -1, -1
-	for i, call := range b.calls {
-		switch call {
-		case appleInstallCall:
-			installed = i
-		case "softwareupdate --list":
-			listed = i
-		}
-	}
-	if installed < 0 || listed < installed {
-		t.Errorf("the install ran at %d and the listing at %d", installed, listed)
-	}
-}
-
-func TestANightWithNoAppleUpdateToInstallSaysNothingToTim(t *testing.T) {
-	b := newBox(t)
-	b.current()
-
-	u := b.update(false)
-
-	harness.Equal(t, len(u.moved), 0, "things that moved")
-	harness.Equal(t, len(b.sent), 0, "messages sent")
-	harness.Wants(t, b.log.String(), "the root helper installed no Apple update: nothing to install")
-}
-
-// The helper on this Mac is a root-owned copy only Tim installs, so an action added to it does
-// not exist until he has run the installer. That is something waiting on him and said again
-// every night until he has, rather than a step that failed.
-func TestARootHelperWithoutTheActionIsSomethingWaitingOnTim(t *testing.T) {
-	b := newBox(t)
-	b.current()
-	b.fails(appleInstallCall, "claude-root: not an allowed action: install-apple-updates\n"+
-		"claude-root --list says what it allows.")
-
-	b.update(false)
-
-	harness.Equal(t, len(b.failing()), 0, "steps left for the check")
-	harness.Wants(t, b.summary(), "⚠️ Nightly update: nothing moved, 1 needs you")
-	harness.Wants(t, b.summary(), "**Needs you:**\n- the root helper has no `install-apple-updates` "+
-		"action yet: run `~/.mac-mini/machine/root-helper.sh` so the nightly update can install Apple's "+
-		"updates that need no restart")
-}
-
-// Anything else the helper answers with is an incident — a sudo that wants a password, an
-// install that outlasted its deadline — and what it could not install is in the same summary
-// under what needs him, the reading below having run either way.
-func TestAnAppleInstallThatFailsIsAnIncident(t *testing.T) {
-	b := newBox(t)
-	b.current()
-	b.fails(appleInstallCall, "sudo: a password is required")
-	b.says("softwareupdate --list",
-		"	Title: Safari, Version: 26.2, Size: 136752KiB, Recommended: YES,\n")
-
-	b.update(false)
-
-	failing := b.failing()
-	harness.Equal(t, len(failing), 1, "steps left for the check")
-	harness.Equal(t, failing[0].Step, stepAppleInstall, "the step")
-	harness.Equal(t, failing[0].Phrase, "install the Apple updates that need no restart", "the phrase")
-	harness.Wants(t, failing[0].Detail, "sudo: a password is required")
-	harness.Wants(t, failing[0].Action, "sudo /usr/local/libexec/claude-root install-apple-updates")
-	harness.Wants(t, b.summary(), "- `Safari 26.2` is waiting")
-	harness.Wants(t, b.summary(), "`softwareupdate install`: could not install the Apple updates")
-}
-
-func TestAMacOSUpdateIsSaidAndNotInstalled(t *testing.T) {
-	b := newBox(t)
-	b.current()
-	b.says("softwareupdate --list", `Software Update Tool
-
-Finding available software
-Software Update found the following new or updated software:
-* Label: macOS Tahoe 27.1-27B55
-	Title: macOS Tahoe 27.1, Version: 27.1, Size: 7101234KiB, Recommended: YES, Action: restart,
-`)
-
-	b.update(false)
-
-	// And a night where nothing moved still posts, because what is waiting is a reading of the
-	// Mac rather than news of tonight: it is waiting again tomorrow until it is installed.
-	harness.Wants(t, b.summary(), "⚠️ Nightly update: nothing moved, 1 needs you")
-	harness.Wants(t, b.summary(), "**Needs you:**\n- `macOS Tahoe 27.1` is waiting and restarts the "+
-		"Mac, ending every session: install it in System Settings › General › Software Update")
-
-	for _, call := range b.calls {
-		if strings.Contains(call, "--install") {
-			t.Errorf("it tried to install a macOS update: %q", call)
-		}
-	}
-}
-
-// A night where the core was already current and `serve` still answers is a quiet night: the
-// check after the update is the only thing it could have left for Tim.
-func TestACoreAlreadyCurrentIsNothingWaiting(t *testing.T) {
-	b := newBox(t)
-	b.current()
-
-	b.update(false)
-
-	harness.Equal(t, len(b.sent), 0, "messages sent")
-	harness.Wants(t, b.log.String(), "nothing moved and nothing is waiting")
-}
-
-// Two of them is "need you" rather than "needs you", and the count in the lead is what Tim
-// reads off a locked phone.
-func TestTheLeadCountsWhatIsWaitingOnHim(t *testing.T) {
-	b := newBox(t)
-	b.current()
-	b.moveCore("0.1.17", "0.1.18")
-	b.says("softwareupdate --list",
-		"	Title: macOS 27.2, Version: 27.2, Size: 7101234KiB, Recommended: YES, Action: restart,\n")
-
-	b.update(false)
-
-	harness.Wants(t, b.summary(), "⚠️ Nightly update: 1 version moved, 2 need you")
-}
-
-// Apple prints the version of a macOS release in its title as well as in its own column, and
-// the title is what Tim reads: "macOS 27.2 27.2" is the same number twice. Whether the install
-// restarts the Mac is the rest of that line's to say.
-func TestAnAppleTitleCarriesItsVersionOnlyOnce(t *testing.T) {
-	waiting := appleWaiting(`* Label: macOS Sequoia 27.2-27C50
-	Title: macOS 27.2, Version: 27.2, Size: 7101234KiB, Recommended: YES, Action: restart,
-* Label: Safari27.2TahoeAuto-27.2
-	Title: Safari, Version: 27.2, Size: 136752KiB, Recommended: YES,
-* Label: Command Line Tools for Xcode-27.2
-	Title: Command Line Tools for Xcode, Version: 27.2, Size: 756121KiB, Recommended: NO,
-`)
-
-	var read []string
-	for _, update := range waiting {
-		read = append(read, fmt.Sprintf("%s (restart: %t)", update.title, update.restart))
-	}
-
-	harness.Equal(t, strings.Join(read, "; "), "macOS 27.2 (restart: true); Safari 27.2 (restart: false); "+
-		"Command Line Tools for Xcode 27.2 (restart: false)", "what is waiting")
-}
-
-// The hand-off carries the whole of what a message about a step needs, the one line for Tim
-// included — the check knows a step by its name and nothing else.
-func TestAHandoffCarriesTheLineForTimEvenWithNothingToSuggest(t *testing.T) {
-	b := newBox(t)
-	b.current()
-	b.fails(miseUpGlobal, "mise ERR failed to install node@24.22.0")
-
-	b.update(false)
-
-	failing := b.failing()
-	harness.Equal(t, len(failing), 1, "steps left for the check")
-	harness.Equal(t, failing[0].Step, stepMiseTools, "the step")
-	harness.Equal(t, failing[0].Phrase, "upgrade the tools mise manages", "the phrase")
-	harness.Equal(t, failing[0].Since, b.now.Unix(), "when it started failing")
-	harness.Wants(t, failing[0].Detail, "mise ERR failed to install node@24.22.0")
-	harness.Wants(t, failing[0].Action, "**Needs you:** nothing here tries it again before tomorrow night.")
-	harness.Wants(t, failing[0].Action, "The step is `mise up` in `hachiko update`.")
-}
-
 // A step that keeps failing stays one entry in the hand-off, and the line saying it works
 // again goes into the thread of the post the check opened about it.
 func TestAFailingStepIsHandedOnOnceAndThenCleared(t *testing.T) {
 	b := newBox(t)
 	b.current()
-	b.fails("hc update", "hc: the release could not be downloaded")
+	b.fails("brew update", "fatal: unable to access https://github.com/Homebrew/brew")
 
 	b.update(false)
-	harness.Wants(t, b.log.String(), "left 1 step for the five-minute check to raise as an incident: "+stepCore)
+	harness.Wants(t, b.log.String(), "left 1 step for the five-minute check to raise as an incident: "+stepBrewUpdate)
 	harness.Equal(t, len(b.incidents()), 0, "messages from the update itself")
 
 	since := b.failing()[0].Since
-	b.raised(stepCore, "update-1", "thread-1")
+	b.raised(stepBrewUpdate, "update-1", "thread-1")
 
 	// Still failing a night later, and still one entry with the clock running from the first
 	// night rather than this one — so the check has nothing new to raise.
@@ -716,12 +465,12 @@ func TestAFailingStepIsHandedOnOnceAndThenCleared(t *testing.T) {
 	harness.Equal(t, len(b.incidents()), 0, "messages from the update itself")
 
 	b.now = b.now.Add(24 * time.Hour)
-	delete(b.answers, "hc update")
+	delete(b.answers, "brew update")
 	b.update(false)
 
 	cleared := b.incidents()
 	harness.Equal(t, len(cleared), 1, "messages on the night it worked")
-	harness.Wants(t, cleared[0].Text, "🟢 The nightly update can update herdr-core again")
+	harness.Wants(t, cleared[0].Text, "🟢 The nightly update can fetch Homebrew's formulae again")
 	harness.Equal(t, cleared[0].Thread, "thread-1", "the thread it cleared into")
 	// Which is what closes the post and gets it deleted three days later, rather than leaving
 	// a step that came back open in the forum for ever.
@@ -737,15 +486,15 @@ func TestAFailingStepIsHandedOnOnceAndThenCleared(t *testing.T) {
 func TestOnlyTheLastStepUnderAnIncidentClosesItsPost(t *testing.T) {
 	b := newBox(t)
 	b.current()
-	b.fails("hc update", "hc: the release could not be downloaded")
+	b.fails("brew update", "fatal: unable to access https://github.com/Homebrew/brew")
 	b.fails("mise self-update --yes", "mise: the release could not be downloaded")
 
 	b.update(false)
-	b.raised(stepCore, "update-1", "thread-1")
+	b.raised(stepBrewUpdate, "update-1", "thread-1")
 	b.raised(stepMiseSelf, "update-1", "thread-1")
 
 	b.now = b.now.Add(24 * time.Hour)
-	delete(b.answers, "hc update")
+	delete(b.answers, "brew update")
 	b.update(false)
 
 	first := b.incidents()
@@ -767,13 +516,13 @@ func TestOnlyTheLastStepUnderAnIncidentClosesItsPost(t *testing.T) {
 func TestAClearThatCouldNotBeSentIsSaidAgain(t *testing.T) {
 	b := newBox(t)
 	b.current()
-	b.fails("hc update", "hc: the release could not be downloaded")
+	b.fails("brew update", "fatal: unable to access https://github.com/Homebrew/brew")
 
 	b.update(false)
-	b.raised(stepCore, "update-1", "thread-1")
+	b.raised(stepBrewUpdate, "update-1", "thread-1")
 
 	b.now = b.now.Add(24 * time.Hour)
-	delete(b.answers, "hc update")
+	delete(b.answers, "brew update")
 	b.sendErr = errors.New("Discord answered 500")
 	b.update(false)
 
@@ -793,11 +542,11 @@ func TestAClearThatCouldNotBeSentIsSaidAgain(t *testing.T) {
 func TestAStepNobodyHeardAboutClearsInSilence(t *testing.T) {
 	b := newBox(t)
 	b.current()
-	b.fails("hc update", "hc: the release could not be downloaded")
+	b.fails("brew update", "fatal: unable to access https://github.com/Homebrew/brew")
 	b.update(false)
 
 	b.now = b.now.Add(24 * time.Hour)
-	delete(b.answers, "hc update")
+	delete(b.answers, "brew update")
 	b.update(false)
 
 	harness.Equal(t, len(b.incidents()), 0, "messages sent")
@@ -809,7 +558,7 @@ func TestAStepNobodyHeardAboutClearsInSilence(t *testing.T) {
 func TestAHandoffThatCouldNotBeWrittenIsWrittenAgain(t *testing.T) {
 	b := newBox(t)
 	b.current()
-	b.fails("hc update", "hc: the release could not be downloaded")
+	b.fails("brew update", "fatal: unable to access https://github.com/Homebrew/brew")
 
 	// A file where the directory has to go, which is what a write that cannot happen looks
 	// like from here.

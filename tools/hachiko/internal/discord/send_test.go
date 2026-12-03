@@ -172,7 +172,7 @@ func TestTheCapCutsWholeLinesAndLeavesNoCodeSpanOpen(t *testing.T) {
 			wording.CodeSpan(fmt.Sprintf("/usr/local/bin/node worker-%02d.js", i)))
 	}
 	long := m.Bullets(wording.LabelBusy, bullets).
-		Can("Attach: `hc attach oncall-disk`, or the `.mac-mini` space in Herdr.").
+		Can("Attach: the `oncall-disk` session in the Rex app.").
 		About("disk-1700000000", "mac-mini").
 		String()
 
@@ -210,7 +210,7 @@ func TestTheCapDropsTheSubtextFirst(t *testing.T) {
 		return wording.Lead(wording.MarkerBusy, "node is busy: 80% of a core for 1 hour").
 			Bullets(wording.LabelBusy, []string{
 				wording.CodeSpan("/usr/local/bin/node worker.js") + " — " + strings.Repeat("x", pad)}).
-			Can("Attach in the Herdr app.")
+			Can("Attach in the Rex app.")
 	}
 
 	// Sized so that everything but the subtext fits inside what the cap keeps, and the

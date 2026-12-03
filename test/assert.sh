@@ -1219,7 +1219,7 @@ hachiko_limits_in_step() {
 SIGTERM first and SIGKILL only if it is still there ten seconds later
 *.log, *.out, *.err, *.output or *.log.N
 a database or a docker volume
-restarting herdr-core, the Mac or a launchd job other than through that one root-helper command
+restarting the Rex server or Rex.app, the Mac or a launchd job other than through that one root-helper command
 the root helper's restart-daemon command for the busy daemon, exactly as the incident data gives it after **You can run:**
 unless that process is itself the one causing the incident
 is not a licence to empty a folder
@@ -1258,9 +1258,9 @@ check "the hachiko agent checks at load" \
 check "the hachiko agent checks every five minutes" \
   '[ "$(plutil -extract StartInterval raw -o - "$hachiko_plist")" = 300 ]'
 # ~/.local/bin first, for the wrapper itself, for the op there that signs 1Password
-# in, for the hc the on-call session is opened with and for the mise that rebuilds the
+# in, for the rex the on-call session is opened with and for the mise that rebuilds the
 # binary; Homebrew's op behind it.
-check "the hachiko agent's PATH reaches the op wrapper, hc, mise and Homebrew" \
+check "the hachiko agent's PATH reaches the op wrapper, rex, mise and Homebrew" \
   'plutil -extract ProgramArguments.2 raw -o - "$hachiko_plist" |
      grep -qF "export PATH=\"\$HOME/.local/bin:/opt/homebrew/bin"'
 

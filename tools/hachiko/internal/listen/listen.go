@@ -112,7 +112,7 @@ func WithToken(cfg config.Config) error {
 		cfg:    cfg,
 		store:  store,
 		bot:    discord.NewBot(token),
-		hc:     oncall.HCCLI,
+		rex:    oncall.RexCLI,
 		now:    now,
 		log:    log,
 		secret: strings.TrimSpace(os.Getenv("HACHIKO_APPROVAL_TOTP")),
@@ -241,7 +241,7 @@ type listener struct {
 	cfg   config.Config
 	store statedir.Store
 	bot   discord.Bot
-	hc    oncall.Runner
+	rex   oncall.Runner
 	now   func() time.Time
 	log   interface{ Say(string, ...any) }
 	sleep func(d time.Duration)
@@ -310,7 +310,7 @@ func (l *listener) answered(incident, thread string) {
 
 // One pass over the threads the open incidents have, and whether Discord answered it. The
 // threads come from the state the sweep writes, read without the lock: a sweep holds that lock
-// across an hc call and an `op run`, and a loop that waited for it would be a loop that
+// across a rex call and an `op run`, and a loop that waited for it would be a loop that
 // misses replies for minutes.
 func (l *listener) once() bool {
 	state, err := l.store.Load()
@@ -509,14 +509,14 @@ func (l listener) recordAttempt(incident, action string) int {
 
 func (l listener) clearAttempts(incident string) { os.Remove(l.attemptsPath(incident)) }
 
-// Straight to the agent, through the same cancel-then-prompt the sweep uses: hc refuses a
-// send to an agent on a question, and this is the answer to that question. Nothing
+// Straight to the agent, through the same cancel-then-prompt the sweep uses: a prompt typed
+// into a question would answer it, and this is the answer to that question. Nothing
 // records this esc against the wait, and nothing needs to: no sweep reads an agent leaving
 // `blocked` as an answer any more, whoever took the question away.
 func (l *listener) handTo(incident, lead, data string) error {
 	kind := statedir.KindOf(incident)
 
-	o := oncall.Oncaller{Cfg: l.cfg, HC: l.hc, Now: l.now, Log: l.log}
+	o := oncall.Oncaller{Cfg: l.cfg, Rex: l.rex, Now: l.now, Log: l.log}
 
 	status, err := o.Status(kind)
 	if err != nil {

@@ -340,20 +340,18 @@ func IncidentWords(kind string) string {
 	}
 }
 
-// The two ways there are of reaching the session: the command that puts a terminal on it,
-// which is what a phone with an SSH client has, and the space in the Herdr app, which is
-// where it is already open.
-func SessionWhere(cfg config.Config, terminal string) string {
-	return fmt.Sprintf("%s, or the %s space in Herdr",
-		CodeSpan("hc attach "+Safe(terminal, PathLimit)), CodeSpan(Safe(cfg.SpaceName(), PathLimit)))
+// Where Tim reaches the session: the Rex app lists a server's sessions by label, so the
+// label is the whole of the directions.
+func SessionWhere(label string) string {
+	return "the " + CodeSpan(Safe(label, PathLimit)) + " session in the Rex app"
 }
 
-func AttachAction(cfg config.Config, terminal string) string {
-	return "Attach: " + SessionWhere(cfg, terminal) + "."
+func AttachAction(label string) string {
+	return "Attach: " + SessionWhere(label) + "."
 }
 
-func AnswerAction(cfg config.Config, terminal string) string {
-	return "Answer: " + SessionWhere(cfg, terminal) + "."
+func AnswerAction(label string) string {
+	return "Answer: " + SessionWhere(label) + "."
 }
 
 // The daemons /usr/local/libexec/claude-root restarts with no password, read out of the

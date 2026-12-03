@@ -52,7 +52,7 @@ checksum = "sha256:3c081c73865e7a3453a9d514cc2ba3d699880621bcf67bb17241ff5194cb1
 url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-windows-x64-baseline.zip"
 
 [[tools."http:chrome-for-testing"]]
-version = "158.0.8127.91"
+version = "158.0.8127.107"
 backend = "http:chrome-for-testing"
 specifiers = ["latest"]
 unsupported_platforms = [
@@ -69,8 +69,8 @@ unsupported_platforms = [
 ]
 
 [tools."http:chrome-for-testing"."platforms.macos-arm64"]
-checksum = "blake3:95198917932b1bac4504f3c2ef67731aaab7fb0f1d88655049242b2cc7a632ed"
-url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.91/mac-arm64/chrome-mac-arm64.zip"
+checksum = "blake3:92b30e339a5c4785bfeb53eb586ca6aa457011f64c22dae51525e1ef0bcdd144"
+url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/mac-arm64/chrome-mac-arm64.zip"
 
 [[tools.node]]
 version = "26.14.0"

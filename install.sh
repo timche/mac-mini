@@ -72,13 +72,40 @@ if [ ! -x "$HOME/.local/bin/claude" ]; then
   curl -fsSL https://claude.ai/install.sh | bash
 fi
 
-# herdr-core's own installer, for the reason Claude Code's is: `hc update` replaces
-# the binary it runs from. It installs into HC_INSTALL_DIR, whose default is the
-# ~/.local/bin this repo wants it in, and links `hc` beside it. Guarded on the
-# binary rather than left to run every install, because the installer updates one
-# it finds and a re-run here moves no version; `hachiko update` is what does.
-if [ ! -x "$HOME/.local/bin/herdr-core" ]; then
-  curl -fsSL https://releases.herdr.dev/core/install.sh | sh
+# Rex, the terminal server every session runs in, is a beta Superlogical hands out
+# as a download rather than a package or an installer this could fetch, so Tim
+# installs Rex.app and Sparkle updates it. The app downloads the server itself and
+# keeps the version it runs under Versions/Current, whose bundle holds the CLI. Rex
+# puts that folder on PATH inside its own terminals only, so the link is for a
+# LaunchAgent or an SSH session, which would otherwise find no rex. Nothing else
+# below that wants Rex runs without what it wants.
+rex_app=/Applications/Rex.app
+rex_cli="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+rex_link="$HOME/.local/bin/rex"
+have_rex=false
+have_rex_cli=false
+
+if [ ! -d "$rex_app" ]; then
+  echo "$rex_app is missing — Tim installs it from Rex's beta and opens it once;" \
+       "until then nothing starts a Rex server, and install.sh skips Rex" >&2
+elif [ ! -x "$rex_cli" ]; then
+  have_rex=true
+  echo "Rex has not downloaded its server yet, which it does the first time it is" \
+       "opened; once it has, re-run install.sh to link $rex_link" >&2
+else
+  have_rex=true
+  have_rex_cli=true
+  if [ "$(readlink "$rex_link" 2>/dev/null)" = "$rex_cli" ]; then
+    echo "$rex_link already links to Rex's CLI"
+  else
+    mkdir -p "$HOME/.local/bin"
+    if [ -e "$rex_link" ] && [ ! -L "$rex_link" ]; then
+      mv "$rex_link" "$rex_link.backup"
+      echo "moved a real $rex_link aside to $rex_link.backup"
+    fi
+    ln -sfn "$rex_cli" "$rex_link"
+    echo "linked $rex_link to Rex's CLI"
+  fi
 fi
 
 # The machine
@@ -430,9 +457,9 @@ uid="$(id -u)"
 # not there fails before the job starts.
 mkdir -p "$HOME/Library/Logs"
 
-# Every agent below but the core's is loaded through this, and the comparison is the
-# whole of why: launchd reads a plist at bootstrap and not again, so one a pull
-# changed reaches a job that is already loaded only through a bootout and a fresh
+# Every agent below is loaded through this, and the comparison is the whole of
+# why: launchd reads a plist at bootstrap and not again, so one a pull changed
+# reaches a job that is already loaded only through a bootout and a fresh
 # bootstrap. The plist is a link into this checkout, so comparing the link's target
 # across the bootstrap says nothing — what it points at is the file a pull already
 # changed — and the copy here, written only once a load succeeded, is what there is
@@ -469,7 +496,7 @@ load_agent() {  # label plist
 }
 
 # The sweep that follows a removed worktree, on a timer because no removal hands
-# anything a hook: herdr-core, Claude Code and `git worktree remove` all leave, and
+# anything a hook: Rex, Claude Code and `git worktree remove` all leave, and
 # Claude Code's WorktreeRemove does not fire for a git worktree. Nothing gates it
 # the way `hachiko sync` is gated on the docs clone — it has nothing to wait for,
 # and a machine with no worktrees gives it nothing to do.
@@ -513,7 +540,7 @@ if [ ! -f "$listen_plist" ]; then
 elif ! load_agent "$listen_label" "$listen_plist"; then
   echo "could not load $listen_label — the gui/$uid domain needs a GUI session" \
        "logged in on the Mac; until it is loaded a reply in Discord reaches" \
-       "nobody and the on-call session is answered in the Herdr app alone" >&2
+       "nobody and the on-call session is answered in Rex alone" >&2
 fi
 
 # The daemon that carries edits upstream: `hachiko sync`, which commits and pushes
@@ -540,58 +567,73 @@ elif ! load_agent "$sync_label" "$sync_plist"; then
        "writes in $docs upstream, and \`hachiko sync --once\` runs by hand" >&2
 fi
 
-# launchd keeps a job it has loaded until something boots it out, so this Mac can be
-# running a herdr server nothing here installs: a launcher whose grants nothing
-# re-gives, and panes competing with the core's terminals for the one screen. Reported
-# rather than done, for the reason the agents below are never restarted from here: a
-# bootout ends every pane, and this script usually runs in a session that would go
-# with them.
-old_herdr_label=io.github.timche.herdr
-if launchctl print "gui/$uid/$old_herdr_label" >/dev/null 2>&1; then
-  echo "$old_herdr_label is loaded and nothing here installs it any more; when no" \
-       "session needs that server, from a shell outside herdr, run:" \
-       "launchctl bootout gui/$uid/$old_herdr_label; rm -f" \
-       "$HOME/Library/LaunchAgents/$old_herdr_label.plist" \
-       "$state/$old_herdr_label.plist.loaded" \
-       "$HOME/.local/libexec/herdr-launcher $state/herdr-launcher.sha256" \
-       "$HOME/.local/bin/herdr; rm -rf $HOME/.config/herdr" >&2
+# Rex.app up at login, hidden: the app is what starts the Rex server, as a launchd
+# job whose plist it keeps outside LaunchAgents, so after a reboot nothing brings the
+# server back until the app is open. Loading the agent opens the app, which changes
+# nothing when it is already running, and on a Mac where the app has not run yet is
+# what downloads the server. Left unloaded without the app, since a job that fails
+# at every login would add nothing to the missing app already reported.
+rex_label=io.github.timche.rex
+rex_plist="$HOME/Library/LaunchAgents/$rex_label.plist"
+
+if [ "$have_rex" != true ]; then
+  true
+elif [ ! -f "$rex_plist" ]; then
+  echo "$rex_plist is missing — mise links it from mise.toml" >&2
+elif ! load_agent "$rex_label" "$rex_plist"; then
+  echo "could not load $rex_label — the gui/$uid domain needs a GUI session" \
+       "logged in on the Mac; until it is loaded a reboot leaves the Rex server" \
+       "down until somebody opens Rex.app" >&2
 fi
 
-# A core up at login, from the GUI session rather than from whichever client
-# connects first: a core a remote client starts over SSH leaves every terminal in
-# macOS's Background security session. Nothing more than one `hc server start`,
-# herdr-core starting a core on demand and a start against a running one changing
-# nothing.
-#
-# Loaded through load_agent like the agents above, so a plist a pull has changed is
-# booted out and bootstrapped again. That costs no session, however the running core
-# got there: launchd's SIGTERM reaches the core, and a core asked to stop leaves its
-# holders and their programs running, each holder having made itself responsible for
-# its own. The fresh job's `hc server start` brings a core back for them.
-core_label=io.github.timche.herdr-core
-core_plist="$HOME/Library/LaunchAgents/$core_label.plist"
-
-if [ ! -f "$core_plist" ]; then
-  echo "$core_plist is missing — mise links it from mise.toml" >&2
-elif [ ! -x "$HOME/.local/bin/hc" ]; then
-  # A job bootstrapped onto a binary that is not there is one launchd fails to start
-  # at every login. Left unloaded and said out loud, so the herdr-core step above is
-  # what gets fixed.
-  echo "$HOME/.local/bin/hc is missing, so $core_label was not loaded — it is what" \
-       "the agent starts the core with" >&2
-elif ! load_agent "$core_label" "$core_plist"; then
-  echo "could not load $core_label — the gui/$uid domain needs a GUI session" \
-       "logged in on the Mac; until it is loaded the first client to connect is" \
-       "what starts the core, and over SSH its terminals land in the Background" \
-       "security session" >&2
+# Rex's skill and its SessionStart hook, which is how Rex resumes a Claude session
+# when it restores a terminal. Both are files in home/.claude, which `hachiko sync`
+# commits, so a rebuilt Mac has them from the clone and this writes only when Rex
+# reports them missing or older than the Rex that is installed — after Sparkle moved
+# Rex, which this repo does not hold back. --autostart=false throughout, since a rex
+# call that finds no server starts one, and one started from here would be the
+# account's rather than the app's.
+if [ "$have_rex_cli" = true ]; then
+  rex_states="$("$rex_cli" skill status --json --autostart=false 2>/dev/null |
+    jq -r '.harnesses[] | select(.id == "claude") | .items[].state' || true)"
+  if [ -n "$rex_states" ] && ! printf '%s\n' "$rex_states" | grep -qvx current; then
+    echo "Rex's skill and hook for Claude Code are current"
+  elif "$rex_cli" skill setup --agent claude --autostart=false </dev/null >/dev/null; then
+    echo "installed Rex's skill and hook for Claude Code"
+  else
+    echo "could not install Rex's skill and hook for Claude Code — a restored" \
+         "terminal will not resume its session; run: rex skill setup --agent claude" >&2
+  fi
 fi
 
-# A herdr-core launcher at this path is a binary nothing starts and TCC still keeps
-# entries for, so it goes. The agent above has already taken down whatever launchd
-# was running.
-core_launcher="$HOME/.local/libexec/herdr-core-launcher"
-if [ -e "$core_launcher" ] || [ -e "$state/herdr-core-launcher.sha256" ]; then
-  rm -f "$core_launcher" "$state/herdr-core-launcher.sha256"
-  echo "removed $core_launcher — its entries under System Settings > Privacy &" \
-       "Security can go too, every grant a session needs belonging to Herdr Core.app"
+# herdr-core, which Rex replaced. Reported rather than done, for the reason no agent
+# here is restarted blindly: stopping its server ends whatever still runs in its
+# terminals, and this script may be running in one of them.
+herdr_label=io.github.timche.herdr-core
+herdr_left=""
+for path in "$HOME/Library/LaunchAgents/$herdr_label.plist" \
+            "$HOME/.local/bin/herdr-core" "$HOME/.local/bin/hc" \
+            "$HOME/.local/share/herdr-core" "$HOME/.local/state/herdr-core" \
+            "$HOME/.config/herdr-core" "$HOME/Library/Logs/herdr-core.log" \
+            "$HOME/.local/libexec/herdr-core-launcher"; do
+  if [ -e "$path" ] || [ -L "$path" ]; then
+    herdr_left=yes
+  fi
+done
+if launchctl print "gui/$uid/$herdr_label" >/dev/null 2>&1; then
+  herdr_left=yes
+fi
+if [ -n "$herdr_left" ]; then
+  echo "herdr-core is still on this Mac and nothing here installs it any more." \
+       "Stopping its server ends whatever still runs in its terminals; once none" \
+       "is needed, from a Rex terminal, run:" \
+       "launchctl bootout gui/$uid/$herdr_label;" \
+       "$HOME/.local/bin/hc server stop;" \
+       "rm -f $HOME/Library/LaunchAgents/$herdr_label.plist" \
+       "$state/$herdr_label.plist.loaded" \
+       "$HOME/.local/bin/herdr-core $HOME/.local/bin/hc" \
+       "$HOME/Library/Logs/herdr-core.log" \
+       "$HOME/.local/libexec/herdr-core-launcher $state/herdr-core-launcher.sha256;" \
+       "rm -rf $HOME/.local/share/herdr-core $HOME/.local/state/herdr-core" \
+       "$HOME/.config/herdr-core" >&2
 fi

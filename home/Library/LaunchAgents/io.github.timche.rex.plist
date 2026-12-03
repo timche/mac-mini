@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Rex.app up at login, hidden, because the app is what brings the Rex server up:
+     it runs the server as a launchd job of its own whose plist it keeps under
+     ~/Library/Application Support/rex/servers rather than in LaunchAgents, so after a
+     reboot nothing starts that job until the app is open, and `rex server install`
+     does not support macOS. Every Claude Code session is a terminal of that server,
+     and its terminals' privacy grants are Rex Server.app's, so this job answers for
+     nothing and needs no identity of its own. Linked like the agents beside it, and
+     for the same reason it names no path launchd would have to expand.
+
+     By bundle ID rather than path, so the app answers wherever it was installed.
+     -g keeps it from taking the one foreground every session shares, -j opens it
+     hidden. open returns once the app is launched, and LaunchServices rather than
+     this job is the app's parent, so there is nothing to keep alive. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>io.github.timche.rex</string>
+  <!-- The log holds only what open says when it cannot find the app, which is the
+       one way this job fails and otherwise nothing records. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec /usr/bin/open -g -j -b com.superlogical.rex &gt;&gt;"$HOME/Library/Logs/rex.log" 2&gt;&amp;1</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- No KeepAlive: open exits as soon as the app is up, which launchd would read as
+       a job to start again. -->
+</dict>
+</plist>

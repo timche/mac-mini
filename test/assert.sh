@@ -105,21 +105,25 @@ check "mise resolves to its own installer's copy in every zsh mode" \
      [ "$(PATH=$stock_path zsh $mode -c "whence -p mise")" = \
        "$HOME/.local/bin/mise" ] || exit 1
    done'
-# herdr-core comes from its own installer for the same reason, and `hc` is the name
-# every caller here uses — the link the installer leaves beside the binary, which a
-# window manager's own `hc` earlier on PATH would quietly take over.
-check "herdr-core resolves to its own installer's copy in every zsh mode" \
-  'for mode in "" -i -l; do
-     [ "$(PATH=$stock_path zsh $mode -c "whence -p herdr-core")" = \
-       "$HOME/.local/bin/herdr-core" ] || exit 1
-   done'
-check "hc resolves to herdr-core in every zsh mode" \
-  'for mode in "" -i -l; do
-     [ "$(PATH=$stock_path zsh $mode -c "whence -p hc")" = \
-       "$HOME/.local/bin/hc" ] || exit 1
-   done'
-check "herdr-core runs"     '"$HOME/.local/bin/herdr-core" --version'
-check "hc runs"             '"$HOME/.local/bin/hc" --version'
+# Rex is a beta Tim installs by hand, so a runner has no Rex.app and nothing here
+# that needs one can pass there. On the Mac its absence is a failure like any other.
+# The CLI lives in the server bundle the app downloads, and Rex puts it on PATH only
+# inside its own terminals, so the link in ~/.local/bin is what a LaunchAgent or an
+# SSH session finds it by.
+export rex_cli="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+if [ "${CI:-}" = true ]; then
+  echo "  skip  Rex.app and its CLI (Tim installs Rex by hand; a runner has none)"
+else
+  check "Rex.app is installed" '[ -d /Applications/Rex.app ]'
+  check "~/.local/bin/rex links to the CLI of the server Rex runs" \
+    '[ "$(readlink "$HOME/.local/bin/rex")" = "$rex_cli" ] && [ -x "$HOME/.local/bin/rex" ]'
+  check "rex resolves to that link in every zsh mode" \
+    'for mode in "" -i -l; do
+       [ "$(PATH=$stock_path zsh $mode -c "whence -p rex")" = \
+         "$HOME/.local/bin/rex" ] || exit 1
+     done'
+  check "rex runs"            '"$HOME/.local/bin/rex" --version'
+fi
 check "interactive zsh has zoxide's z" \
   'PATH=$stock_path zsh -ic "whence -w z" | grep -q "z: function"'
 check "starship runs"       'starship --version'
@@ -875,40 +879,37 @@ else
   echo "  skip  hachiko gc's compose sweep (no docker daemon on this machine)"
 fi
 
-# A core has to be up before any client connects, or the first one to need one
-# starts it: over SSH that puts every terminal in macOS's Background security
-# session rather than Aqua. herdr-core starts a core on demand and each holder makes
-# itself the process TCC answers for, so terminals' grants are Herdr Core.app's and
-# this job answers for nothing — it is one `hc server start` at login and no more.
-export core_plist="$HOME/Library/LaunchAgents/io.github.timche.herdr-core.plist"
-check "the herdr-core agent is a live symlink and a valid plist" \
-  '[ -L "$core_plist" ] && [ -e "$core_plist" ] && plutil -lint "$core_plist" &&
-   [ "$(plutil -extract Label raw "$core_plist")" = io.github.timche.herdr-core ]'
-# KeepAlive would have launchd start the job again every time `hc server start`
-# returned, which it does as soon as a core is up.
-check "the herdr-core agent starts a core at login and is not kept alive" \
-  'plutil -extract ProgramArguments.2 raw "$core_plist" |
-     grep -qF "exec \"\$HOME/.local/bin/hc\" server start" &&
-   [ "$(plutil -extract RunAtLoad raw "$core_plist")" = true ] &&
-   ! plutil -extract KeepAlive raw "$core_plist" >/dev/null 2>&1'
-# `hc run` starts a program directly rather than through a login shell, so what it
-# inherits from the core is the whole of its PATH.
-check "the herdr-core agent's PATH reaches the shims, ~/.local/bin and Homebrew" \
-  'plutil -extract ProgramArguments.2 raw "$core_plist" |
-     grep -qF "export PATH=\"\$HOME/.local/share/mise/shims:\$HOME/.local/bin:/opt/homebrew/bin"'
-# The shell a parked terminal comes back as, which is where the session that was in it is
-# resumed from. Named rather than inherited: herdr-core otherwise takes it from the core's
-# own SHELL, which is this account's login shell under the job above but whichever shell
-# started a core that replaced a crashed one — and a terminal recovered into Claude Code's
-# bash would read no .zshrc and resume nothing.
-check "a parked terminal comes back as a login zsh" \
-  'grep -qE "^shell *= *\[\"/bin/zsh\", *\"-l\"\]" "$HOME/.config/herdr-core/config.toml"'
+# Rex.app is what starts the Rex server after a reboot, the server being a launchd job
+# the app keeps outside LaunchAgents, so this agent opening the app at login is the
+# whole of what brings every session's terminals back. open returns as soon as the
+# app is up, which a KeepAlive would have launchd read as a job to start again.
+export rex_plist="$HOME/Library/LaunchAgents/io.github.timche.rex.plist"
+check "the Rex agent is a live symlink and a valid plist" \
+  '[ -L "$rex_plist" ] && [ -e "$rex_plist" ] && plutil -lint "$rex_plist" &&
+   [ "$(plutil -extract Label raw "$rex_plist")" = io.github.timche.rex ]'
+check "the Rex agent opens Rex.app hidden at login and is not kept alive" \
+  '[ "$(plutil -extract ProgramArguments.0 raw "$rex_plist")" = /bin/sh ] &&
+   plutil -extract ProgramArguments.2 raw "$rex_plist" |
+     grep -qF "exec /usr/bin/open -g -j -b com.superlogical.rex >>\"\$HOME/Library/Logs/rex.log\"" &&
+   [ "$(plutil -extract RunAtLoad raw "$rex_plist")" = true ] &&
+   ! plutil -extract KeepAlive raw "$rex_plist" >/dev/null 2>&1'
+if [ "${CI:-}" = true ]; then
+  echo "  skip  the Rex agent is loaded (install.sh loads it only with Rex.app there)"
+else
+  check "the Rex agent is loaded" \
+    'launchctl print "gui/$(id -u)/io.github.timche.rex" >/dev/null'
+fi
 
-# A herdr-core launcher at this path is a binary nothing starts and TCC still keeps
-# entries for, so install.sh removes it.
-check "no herdr-core launcher is left behind" \
-  '[ ! -e "$HOME/.local/libexec/herdr-core-launcher" ] &&
-   [ ! -e "${XDG_STATE_HOME:-$HOME/.local/state}/mac-mini/herdr-core-launcher.sha256" ]'
+# Rex replaced herdr-core, whose removal install.sh prints rather than runs, since
+# stopping its server ends whatever still runs in its terminals. Until it is run this
+# fails, which is the reminder.
+check "herdr-core is gone: no agent, no link, no binary" \
+  '! grep -q herdr-core "$repo/mise.toml" &&
+   ! launchctl print "gui/$(id -u)/io.github.timche.herdr-core" >/dev/null 2>&1 &&
+   for path in Library/LaunchAgents/io.github.timche.herdr-core.plist \
+               .config/herdr-core .local/bin/hc .local/bin/herdr-core; do
+     [ ! -e "$HOME/$path" ] && [ ! -L "$HOME/$path" ] || exit 1
+   done'
 
 # The sweep is on a timer rather than on a session, so the agent is the whole of
 # its wiring: an invalid plist is a job launchd rejects at load with nothing in
@@ -1329,7 +1330,7 @@ check "the shared script fingerprints sources in one locale" \
   'grep -qF "| LC_ALL=C sort |" "$repo/home/.local/libexec/build-tool"'
 
 # The one check that is the agent rather than a description of it. Everything else here
-# runs hachiko as this session, which holds the privacy grants Herdr Core.app was given — and that
+# runs hachiko as this session, which holds the privacy grants Rex Server.app was given — and that
 # is exactly the difference that hid a sweep hanging forever on its first real run.
 #
 # Under launchd an unsigned binary is its own TCC-responsible process. A folder behind

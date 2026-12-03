@@ -219,7 +219,6 @@ The GitHub token goes in a file rather than the login keychain (`gh auth login -
 | `home/.claude/agents/` | Custom subagents: the model, effort and instructions each role runs with |
 | `home/.zshrc` `.zshenv` `.zprofile` `.gitconfig` | Shell, PATH, prompt, signed commits |
 | `home/.config/starship.toml` | The prompt |
-| `home/.config/herdr-core/config.toml` | The shell a parked terminal comes back as |
 | `home/.config/git/worktree-install` | The post-checkout hook that installs a new worktree's dependencies |
 | `home/.config/git/strip-claude-attribution` | The commit-msg hook that takes Claude's attribution out of every commit message |
 | `home/.config/git/refuse-claude-attribution` | The pre-push hook that refuses a commit still carrying it |

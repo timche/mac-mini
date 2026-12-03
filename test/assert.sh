@@ -48,7 +48,6 @@ for path in .zshrc .zshenv .zprofile .gitconfig \
             .config/git/strip-claude-attribution \
             .config/git/refuse-claude-attribution \
             .config/git/ignore \
-            .config/herdr-core/config.toml \
             .config/starship.toml \
             .terminfo/x/xterm-ghostty .terminfo/78/xterm-ghostty \
             .hachiko/sync; do
@@ -670,10 +669,6 @@ check "resume-session answers nothing outside a terminal, and leaves a shell a s
   'out=$(env -u HC_TERMINAL_ID "$repo/home/.local/bin/claude-hooks" resume-session $$) &&
    [ -z "$out" ] &&
    [ "$(HC_TERMINAL_ID=t0 PATH=$stock_path zsh -ic "echo ok")" = ok ]'
-
-check "the interactive zsh comes back on the session its terminal was left on" \
-  'grep -qF "resume-session \$\$" "$HOME/.zshrc" &&
-   grep -qF "claude --resume" "$HOME/.zshrc"'
 
 # A guard on every session's shell that refused what it could not read would cost them
 # all their shell, so an event it cannot read goes through.

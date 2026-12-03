@@ -121,7 +121,7 @@ else
        [ "$(PATH=$stock_path zsh $mode -c "whence -p rex")" = \
          "$HOME/.local/bin/rex" ] || exit 1
      done'
-  check "rex runs"            '"$HOME/.local/bin/rex" --version'
+  check "rex runs"            '"$HOME/.local/bin/rex" version --autostart=false'
 fi
 check "interactive zsh has zoxide's z" \
   'PATH=$stock_path zsh -ic "whence -w z" | grep -q "z: function"'

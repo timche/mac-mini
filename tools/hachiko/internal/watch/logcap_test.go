@@ -45,7 +45,7 @@ func sizeOf(t *testing.T, path string) int64 {
 
 func TestALogUnderTheThresholdIsLeftAlone(t *testing.T) {
 	f := newFixture(t)
-	path := logFile(t, f, "herdr-core.log", logCapKB/2)
+	path := logFile(t, f, "mochi.log", logCapKB/2)
 
 	harness.Equal(t, f.sweep(), "", "the log of a check with nothing to cap")
 	harness.Equal(t, sizeOf(t, path), int64(logCapKB/2*1024), "the size of a log under the threshold")
@@ -109,22 +109,6 @@ func TestTheSweepsOwnLogIsCappedInPlace(t *testing.T) {
 	harness.Equal(t, sizeOf(t, path), int64(0), "the size of the log after the cap")
 }
 
-// The herdr-core log, which the login job's `hc server start` and every core after it append
-// to: a core that will not stay up writes a start and an exit as fast as whatever is calling
-// hc retries.
-func TestTheCoreLogIsCapped(t *testing.T) {
-	f := newFixture(t)
-	path := logFile(t, f, "herdr-core.log", 2*logCapKB)
-	appendingTo(t, path)
-
-	harness.Wants(t, f.sweep(), "capped "+path)
-
-	harness.Equal(t, sizeOf(t, path+".0"), int64(2*logCapKB*1024), "bytes in the generation kept")
-	harness.Equal(t, sizeOf(t, path), int64(0), "the size of the log after the cap")
-}
-
-// One generation and no more, so a log on this list is bounded at twice the threshold rather
-// than growing a file per cap for the life of the Mac.
 func TestASecondCapReplacesTheOlderGeneration(t *testing.T) {
 	f := newFixture(t)
 	path := logFile(t, f, "hachiko-sync.log", 2*logCapKB)
@@ -155,7 +139,7 @@ func TestASecondCapReplacesTheOlderGeneration(t *testing.T) {
 func TestALogThatIsASymlinkIsRefusedAndSaidSo(t *testing.T) {
 	f := newFixture(t)
 	elsewhere := logFile(t, f, "somebodys-file", 2*logCapKB)
-	path := filepath.Join(f.cfg.LogsRoot, "herdr-core.log")
+	path := filepath.Join(f.cfg.LogsRoot, "mochi.log")
 
 	if err := os.Symlink(elsewhere, path); err != nil {
 		t.Fatal(err)
@@ -237,7 +221,7 @@ func TestACopyThatCannotFinishLeavesTheGenerationBeforeItAlone(t *testing.T) {
 // is hachiko's own and nothing else writes it, so it is this sweep's to take back.
 func TestACopyLeftBehindByAKilledSweepIsTakenBack(t *testing.T) {
 	f := newFixture(t)
-	path := logFile(t, f, "herdr-core.log", 2*logCapKB)
+	path := logFile(t, f, "mochi.log", 2*logCapKB)
 	harness.WriteFile(t, path+".0.tmp", "half of a copy from a sweep that died")
 
 	harness.Wants(t, f.sweep(), "capped "+path)

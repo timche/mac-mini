@@ -18,17 +18,15 @@ import (
 // and the free-space thresholds are what catch one of those.
 //
 // Every one of them is held open by the shell in its plist, which opened it with `>>` and
-// keeps it for the length of a run: the core and the two hachiko agents that never finish
-// one, and the two sweeps for as long as each takes. So each is copied and then
-// emptied in place rather than renamed out from under its writer, which is what newsyslog
-// does and which against a held descriptor is worse than doing nothing — the writer goes on
-// appending to the archive and the empty file left at the path never grows enough to be
-// rotated again.
+// keeps it for the length of a run: the two hachiko agents that never finish one, and the
+// two sweeps for as long as each takes. So each is copied and then emptied in place rather
+// than renamed out from under its writer, which is what newsyslog does and which against a
+// held descriptor is worse than doing nothing — the writer goes on appending to the archive
+// and the empty file left at the path never grows enough to be rotated again.
 func cappedLogs(cfg config.Config) []string {
 	under := func(name string) string { return filepath.Join(cfg.LogsRoot, name) }
 
 	return []string{
-		under("herdr-core.log"),
 		under("hachiko-sync.log"),
 		under("hachiko-listen.log"),
 		under("hachiko.log"),
@@ -46,7 +44,7 @@ func CappedLogPaths(cfg config.Config) []string {
 
 // One stat per file, which is the whole cost on a Mac with nothing to cap — every sweep but
 // a handful. No Discord either way: a log this bounds is hygiene rather than news, and a
-// message every time herdr-core's log filled would be a message nobody can act on.
+// message every time a log filled would be a message nobody can act on.
 func (s sweeper) capLogs(state *statedir.State) {
 	for _, path := range cappedLogs(s.cfg) {
 		s.capLog(state, path)

@@ -93,16 +93,16 @@
   "effortLevel": "medium",
   "modelSettings": {
     "claude-opus-5-5": {
-      "autoCompactWindow": 400000
+      "autoCompactWindow": "auto"
     },
     "claude-sonnet-5-5": {
-      "autoCompactWindow": 400000
+      "autoCompactWindow": "auto"
     },
     "claude-haiku-5-5": {
-      "autoCompactWindow": 400000
+      "autoCompactWindow": "auto"
     },
     "claude-fable-5-2": {
-      "autoCompactWindow": 400000
+      "autoCompactWindow": "auto"
     }
   },
   "tui": "fullscreen",

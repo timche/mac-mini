@@ -34,6 +34,7 @@ url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64
 [tools.bun."platforms.macos-arm64"]
 checksum = "sha256:b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10"
 url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-darwin-aarch64.zip"
+url_api = "https://api.github.com/repos/oven-sh/bun/releases/assets/766782467"
 
 [tools.bun."platforms.macos-x64"]
 checksum = "sha256:a4972e778cce4b6a194d7d289f326aa61576d71d80b7a53e9da2f3739566e5fd"
@@ -131,14 +132,14 @@ backend = "npm:ccstatusline"
 specifiers = ["latest"]
 
 [[tools."npm:chrome-devtools-mcp"]]
-version = "1.14.0"
-aube = { path = "locks/npm-chrome-devtools-mcp/1.14.0", digest = "sha256:fb573dbdd2e6f2d5c3c7b05b796317f48ef8375a9ba2f7c7bc1b1bd5a2c8e54d" }
+version = "1.15.0"
+aube = { path = "locks/npm-chrome-devtools-mcp/1.15.0", digest = "sha256:211d5b681d1817a825acf4b06bf61c66581f04ea8b2b0164fa9ccd42a8770643" }
 backend = "npm:chrome-devtools-mcp"
 specifiers = ["latest"]
 
 [[tools."npm:portless"]]
-version = "0.18.1"
-aube = { path = "locks/npm-portless/0.18.1", digest = "sha256:7faf2cfe84b160e5717bf88ea0b305c2d6691547c9cf6f98fd30a3aca8b924e1" }
+version = "0.19.0"
+aube = { path = "locks/npm-portless/0.19.0", digest = "sha256:9a5b249bd93b961d4eec4b204f54d47034793df23e70a33b333c8e1d80ca20c4" }
 backend = "npm:portless"
 specifiers = ["latest"]
 

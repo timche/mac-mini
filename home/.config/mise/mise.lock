@@ -129,8 +129,8 @@ backend = "npm:ccstatusline"
 specifiers = ["latest"]
 
 [[tools."npm:chrome-devtools-mcp"]]
-version = "1.15.0"
-aube = { path = "locks/npm-chrome-devtools-mcp/1.15.0", digest = "sha256:211d5b681d1817a825acf4b06bf61c66581f04ea8b2b0164fa9ccd42a8770643" }
+version = "1.16.0"
+aube = { path = "locks/npm-chrome-devtools-mcp/1.16.0", digest = "sha256:4296f5e2f87f92a5b2b9d87bfe46c9d48e3f0a9018d809fbe7144a50adb9725a" }
 backend = "npm:chrome-devtools-mcp"
 specifiers = ["latest"]
 

@@ -11,7 +11,6 @@
 - When the design changes under an open pull request, its title and body change in the same step as the push, since a squash merge takes the title as the commit message, and any brief published for it is republished. Before merging, reread the title against the final diff.
 - Every mention of a pull request gives its link beside its number: `#<id> (<url>)`.
 - An issue, comment or pull request on someone else's repository shows none of our code: no snippets, paths, package, variable or project names, or counts from our repositories. Reproduce with a minimal example under neutral names (`@acme/db`, `FEATURE_X`), written and run fresh.
-- Never skip or remove a repository's own pre-commit hooks (lefthook, husky) because the global Betterleaks scan also runs.
 
 # Installing and privileged commands
 

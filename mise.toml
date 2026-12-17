@@ -104,7 +104,6 @@ go = "1.27"
 
 "~/Library/LaunchAgents/io.github.timche.hachiko.plist" = { source = "home/Library/LaunchAgents/io.github.timche.hachiko.plist", mode = "symlink" }
 "~/Library/LaunchAgents/io.github.timche.hachiko-listen.plist" = { source = "home/Library/LaunchAgents/io.github.timche.hachiko-listen.plist", mode = "symlink" }
-"~/.config/betterleaks/betterleaks.toml" = { source = "home/.config/betterleaks/betterleaks.toml", mode = "symlink" }
 
 "~/.claude/CLAUDE.md" = { source = "home/.claude/CLAUDE.md", mode = "symlink" }
 "~/.claude/settings.json" = { source = "home/.claude/settings.json", mode = "symlink" }

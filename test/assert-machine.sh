@@ -452,9 +452,7 @@ check "sudo refuses a daemon the helper does not allow" \
      grep -q "not an allowed daemon"'
 # The rule as sudo itself reads it, which is the one reading that cannot be out of
 # step with what the account can do. -l needs no password where the account has a
-# passwordless rule, which is exactly the case here. Matched in two greps rather
-# than one pattern, because the secrets scan every commit on this Mac goes through
-# reads a path after the keyword as a password being set.
+# passwordless rule, which is exactly the case here.
 check "sudo lists the helper as the account's passwordless command" \
   '/usr/bin/sudo -n -l 2>/dev/null | grep -F "$helper" | grep -q NOPASSWD'
 

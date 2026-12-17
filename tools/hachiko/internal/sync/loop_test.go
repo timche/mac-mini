@@ -312,7 +312,7 @@ func commitsTried(f *fixture) int {
 	return tried
 }
 
-// Every failure runs the whole commit again, secret scan included, and a tree that cannot be
+// Every failure runs the whole commit again, hooks included, and a tree that cannot be
 // committed stays dirty, so without a wait the debounce passes it on every tick for ever.
 func TestACommitThatFailedIsTriedOnceAMinute(t *testing.T) {
 	f := newFixture(t)

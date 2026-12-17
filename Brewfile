@@ -76,10 +76,6 @@ brew "uv"
 # is there. Nothing here calls it.
 brew "pscale"
 
-# The secrets scan mochi runs over a post before sending it, which it takes from
-# Homebrew's own path and refuses to post without.
-brew "betterleaks"
-
 # The browser Tim uses and Claude in Chrome drives.
 cask "google-chrome"
 

@@ -194,14 +194,8 @@ if command -v portless >/dev/null 2>&1; then
 
   # Port 443 on 127.0.0.1 is root's on macOS, and a session has no terminal to
   # sudo from, so without this daemon the first dev server a session starts fails
-  # outright. It records the absolute paths of the node and the portless that
-  # installed it, both under mise's versioned install directories, so a `mise up`
-  # of either leaves launchd pointing at a file that is gone.
-  # From zsh, because .zshenv is where the list is and claude.sh runs this from a
-  # bash that never read it.
-  portless_tlds="$(zsh -c 'print -r -- $PORTLESS_TLD' 2>/dev/null)"
-  portless_tlds="${portless_tlds:-localhost}"
-  portless_install="sudo portless service install --tld ${portless_tlds//,/ --tld }"
+  # outright. Installing it is sudo, so machine/portless.sh's and Tim's: here it is
+  # only read back, the two paths its plist names being what it needs to run at all.
   portless_daemon=/Library/LaunchDaemons/sh.portless.proxy.plist
   portless_problem=""
   if [ ! -f "$portless_daemon" ]; then
@@ -213,22 +207,14 @@ if command -v portless >/dev/null 2>&1; then
       # missing as far as `[ -e ]` is concerned — which would send Tim off to
       # sudo a reinstall over nothing.
       if [ -n "$target" ] && [ ! -e "$target" ]; then
-        portless_problem="portless's daemon runs $target, which is gone since a mise upgrade"
+        portless_problem="portless's daemon runs $target, which is gone"
         break
       fi
     done
   fi
 
-  # Done here rather than printed, because a printed line among a provision's
-  # output is easily never run, and every dev URL is down until it is. The helper
-  # needs no password and machine.sh installs it before claude.sh runs this, so
-  # the printed command is left for a Mac where root-helper.sh was skipped.
   if [ -n "$portless_problem" ]; then
-    if sudo -n /usr/local/libexec/claude-root reinstall-portless </dev/null; then
-      echo "installed portless's proxy daemon"
-    else
-      echo "$portless_problem; run: $portless_install" >&2
-    fi
+    echo "$portless_problem; run: $repo/machine/portless.sh" >&2
   fi
 fi
 

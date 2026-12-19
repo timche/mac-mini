@@ -37,7 +37,7 @@ const (
 	stepMiseSelf     = "mise self-update"
 	stepMiseTools    = "mise up"
 	stepLockfiles    = "lockfile push"
-	stepPortless     = "portless reinstall"
+	stepPortless     = "portless daemon"
 	stepBrewUpdate   = "brew update"
 	stepBrewUp       = "brew upgrade"
 	stepBrewClean    = "brew cleanup"
@@ -79,9 +79,6 @@ func (u *updater) miseVersion() string {
 // Each call names its directory, since mise decides what is active from the directory it is
 // asked about and a LaunchAgent starts in `/` — and `--local` is what keeps the second call
 // to the repository's own tools rather than upgrading the global ones a second time.
-//
-// What comes back is the names that moved, which is what decides whether the proxy daemon
-// has to be put back on a node that is no longer there.
 func (u *updater) miseTools() []string {
 	before := u.outdated()
 
@@ -155,34 +152,75 @@ func (u *updater) outdated() map[string]outdatedTool {
 	return tools
 }
 
-// portless's proxy daemon runs the account's own node and the account's own portless, both
-// at paths that carry a version, and the launchd job reads its plist once — so a `mise up`
-// that moved either leaves root running a file that is gone or about to be pruned, and with
-// it every dev URL on this Mac. The root helper is what puts it back, which is the one
-// action of its own that reaches a path the account can write.
-func (u *updater) portless(moved []string) {
-	if !movedAny(moved, "node", "npm:portless") {
-		return
+// portless's proxy daemon is root running the account's own node and portless cli.js, at
+// the paths with a version in them that its plist named the day it was installed. A `mise up`
+// leaves the old versions on disk, so the daemon keeps working on them; it goes down only when
+// one of the two is deleted, which is an incident, and runs a newer portless only once Tim has
+// put it there, which is waiting on him. A node that moved changes nothing worth his time.
+// Read-only, because reinstalling the daemon is root's and so his.
+func (u *updater) portless() {
+	var paths [2]string
+	for i := range paths {
+		out := u.deps.Run(Command{
+			Name: "plutil", Args: []string{"-extract", fmt.Sprintf("ProgramArguments.%d", i), "raw", portlessDaemon},
+			Timeout: quick,
+		})
+		if !out.OK {
+			u.failed(Failure{Step: stepPortless, Detail: out.Text, Action: portlessDown})
+			return
+		}
+		paths[i] = strings.TrimSpace(out.Stdout)
 	}
 
-	if u.dry {
-		u.say("node or portless would have moved, so the proxy daemon would be installed again")
-		return
+	for _, path := range paths {
+		if path == "" {
+			u.say("the proxy daemon's plist names no node or no cli.js, so what it runs was not checked")
+			return
+		}
+		if !u.deps.Exists(path) {
+			u.failed(Failure{
+				Step:   stepPortless,
+				Detail: "the proxy daemon runs " + path + ", which is gone",
+				Action: portlessDown,
+			})
+			return
+		}
 	}
 
 	out := u.deps.Run(Command{
-		Name: "sudo", Args: []string{"-n", u.cfg.RootHelper, "reinstall-portless"}, Timeout: quick,
+		Name: "mise", Args: []string{"where", "-C", u.cfg.Home, "npm:portless"}, Dir: u.cfg.Home, Timeout: quick,
 	})
-	if !out.OK {
-		u.failed(Failure{
-			Step:   stepPortless,
-			Detail: out.Text,
-			Action: "**Needs you:** " + wording.CodeSpan("sudo portless service install --tld localhost --tld timche.dev") +
-				" — until it runs, every `.localhost` and `.timche.dev` dev URL on this Mac is down.",
-		})
+	lines := strings.Split(strings.TrimSpace(out.Stdout), "\n")
+	where := strings.TrimSpace(lines[len(lines)-1])
+	if !out.OK || where == "" {
+		u.say("mise could not say where portless is, so whether the proxy daemon runs it was not checked: %s",
+			oneLine(out.Text))
 		return
 	}
-	u.qualify("dev-URL proxy restarted", "npm:portless", "node")
+
+	if !strings.HasPrefix(paths[1], where+"/") {
+		u.waits(wording.CodeSpan("npm:portless") + " " + wording.PlainWords(portlessVersion(where)) +
+			" is installed and the dev-URL proxy still runs " + wording.PlainWords(portlessVersion(paths[1])) +
+			": run " + wording.CodeSpan(portlessScript) + " to move it")
+	}
+}
+
+// The daemon's own plist, which portless writes and launchd reads once.
+const portlessDaemon = "/Library/LaunchDaemons/sh.portless.proxy.plist"
+
+// What installs the daemon, which asks for sudo and so is Tim's to run.
+const portlessScript = "~/.mac-mini/machine/portless.sh"
+
+var portlessDown = "**Needs you:** " + wording.CodeSpan(portlessScript) +
+	" — until it runs, every dev URL on this Mac is down."
+
+// The version directory a portless path sits under, `npm-portless/<version>~aube~<hash>`, with
+// mise's suffix cut off.
+func portlessVersion(path string) string {
+	dir, _, _ := strings.Cut(path, "/node_modules/")
+	dir = dir[strings.LastIndex(dir, "/")+1:]
+	version, _, _ := strings.Cut(dir, "~")
+	return version
 }
 
 // Homebrew's formulae and casks, which is every other tool on this Mac. What comes back is

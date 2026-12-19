@@ -14,7 +14,7 @@ import (
 // A whole update against a table of command lines and the answers to them, which is how
 // every rule here is checked without moving a version on anybody's machine: the steps, what
 // counts as having moved, which git commands the lockfiles are committed with, when the
-// proxy daemon and tailscaled are touched, and what is said about each.
+// proxy daemon is checked and tailscaled touched, and what is said about each.
 type box struct {
 	t   *testing.T
 	cfg config.Config
@@ -31,6 +31,9 @@ type box struct {
 	answers map[string][]Output
 	calls   []string
 	run     []Command
+
+	// Paths that are not there, every other path being there.
+	gone map[string]bool
 
 	sent    []discord.Outgoing
 	spawned [][]string
@@ -64,6 +67,7 @@ func newBox(t *testing.T) *box {
 			Discord:        config.DiscordConfig{ChannelID: "incidents", UserID: "tim", UpdatesID: "updates"},
 		},
 		answers: map[string][]Output{},
+		gone:    map[string]bool{},
 	}
 }
 
@@ -98,6 +102,14 @@ func (b *box) movePip(exe, pkg, from, to string) {
 	b.saysNext(exe+" -m pip show "+pkg, "Name: "+pkg+"\nVersion: "+to+"\n")
 }
 
+// The node and the cli.js the proxy daemon's plist names, with mise's portless at
+// portlessNow.
+func (b *box) daemon(node, cli string) {
+	b.says(plutilNode, node+"\n")
+	b.says(plutilCLI, cli+"\n")
+	b.says(miseWherePortless, portlessNow+"\n")
+}
+
 // One tool outdated before the upgrade and current after it, which is a tool that moved.
 func (b *box) moveTool(line string) {
 	b.says(miseOutdatedGlobal, line)
@@ -122,6 +134,7 @@ func (b *box) deps() Deps {
 			}
 			return queue[0]
 		},
+		Exists: func(path string) bool { return !b.gone[path] },
 		Send: func(out discord.Outgoing) (string, error) {
 			b.sent = append(b.sent, out)
 			if b.sendErr != nil {
@@ -246,4 +259,10 @@ const (
 	gitPush            = "git -C " + repo + " push origin main"
 	appleInstallCall   = "sudo -n /usr/local/libexec/claude-root install-apple-updates"
 	lockPaths          = "mise.lock home/.config/mise/mise.lock home/.config/mise/locks"
+	plutilNode         = "plutil -extract ProgramArguments.0 raw " + portlessDaemon
+	plutilCLI          = "plutil -extract ProgramArguments.1 raw " + portlessDaemon
+	miseWherePortless  = "mise where -C " + home + " npm:portless"
+	nodeWas            = home + "/.local/share/mise/installs/node/24.21.0/bin/node"
+	portlessWas        = home + "/.local/share/mise/installs/npm-portless/0.15.11~aube~1111"
+	portlessNow        = home + "/.local/share/mise/installs/npm-portless/0.15.12~aube~2222"
 )

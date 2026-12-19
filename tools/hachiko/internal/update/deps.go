@@ -51,6 +51,9 @@ type Deps struct {
 
 	Run func(cmd Command) Output
 
+	// Whether a path is there, which is how the proxy daemon's node and portless are checked.
+	Exists func(path string) bool
+
 	// Reaches Discord, and the only thing that ever sees the bot token.
 	Send func(out discord.Outgoing) (string, error)
 
@@ -66,6 +69,10 @@ func realDeps(cfg config.Config) Deps {
 		Log:   os.Stdout,
 		Sleep: time.Sleep,
 		Run:   run,
+		Exists: func(path string) bool {
+			_, err := os.Stat(path)
+			return err == nil
+		},
 		Send:  func(out discord.Outgoing) (string, error) { return discord.SendThroughOP(cfg, out) },
 		Spawn: spawn,
 	}

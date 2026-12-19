@@ -70,7 +70,7 @@ func phraseFor(step string) string {
 	case stepLockfiles:
 		return "publish the lockfiles mise rewrote"
 	case stepPortless:
-		return "put portless's proxy daemon back"
+		return "find the files portless's proxy daemon runs"
 	case stepBrewUpdate:
 		return "fetch Homebrew's formulae"
 	case stepBrewUp:

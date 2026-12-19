@@ -1,6 +1,6 @@
 // Package update is how a Mac that Claude Code runs on its own keeps itself up to date:
 // once a night it moves mise, the tools mise manages, Homebrew's formulae and casks
-// forward, puts the proxy daemon back on the node a `mise up` just replaced, restarts
+// forward, checks that the proxy daemon still has the node and portless it runs, restarts
 // tailscaled when its formula moved, and says what is waiting from Apple. Nobody is at this
 // Mac to run any of it, and a tool that is a year behind is the kind of thing nobody notices
 // until it breaks.
@@ -168,7 +168,7 @@ func (u *updater) run() error {
 	u.miseSelf()
 	tools := u.miseTools()
 	u.lockfiles(tools)
-	u.portless(tools)
+	u.portless()
 	u.tailscale(u.brew())
 	u.appleUpdates()
 	u.macOS()
@@ -211,9 +211,7 @@ func (u *updater) installed(what, version string) {
 	u.moved = append(u.moved, Move{What: what, To: version})
 }
 
-// On the first of these that moved, in the order they are given: the proxy daemon goes back
-// because node or portless moved, and the version to read it beside is portless's own where
-// both did.
+// On the first of these that moved, in the order they are given.
 func (u *updater) qualify(qualifier string, candidates ...string) {
 	for _, what := range candidates {
 		for i := range u.moved {

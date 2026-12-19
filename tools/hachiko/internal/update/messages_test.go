@@ -44,14 +44,16 @@ func TestMessages(t *testing.T) {
 	}
 }
 
-// One real night, end to end: four versions moved, the proxy daemon put back behind one of
-// them, the lockfiles committed, and a macOS update that is still Tim's to deal with. The
+// One real night, end to end: four versions moved, the proxy daemon left on the portless one
+// of them replaced, the lockfiles committed, and a macOS update that is still Tim's to deal
+// with. The
 // whole message rather than a line of it, because what is being pinned is how it reads —
 // three sections in one order, and nothing in it that is only the Mac talking to itself.
 func TestTheWholeSummaryOfANightThatMovedFourVersions(t *testing.T) {
 	b := newBox(t)
 	b.current()
 	b.moveTool(outdatedLine("npm:portless", "latest", "0.15.11", "0.15.12"))
+	b.daemon(nodeWas, portlessWas+"/node_modules/portless/dist/cli.js")
 	b.lockfilesMoved()
 	b.says("brew list --versions", "gh 2.103.2\nstripe-cli 1.55.1\ntuicr 0.27.0\n")
 	b.saysNext("brew list --versions", "gh 2.103.3\nstripe-cli 1.55.2\ntuicr 0.28.0\n")
@@ -67,13 +69,15 @@ Software Update found the following new or updated software:
 	b.update(false)
 
 	harness.Equal(t, b.summary(), strings.Join([]string{
-		"⚠️ Nightly update: 4 versions moved, 1 needs you",
+		"⚠️ Nightly update: 4 versions moved, 2 need you",
 		"**Needs you:**\n" +
+			"- `npm:portless` 0.15.12 is installed and the dev-URL proxy still runs 0.15.11: " +
+			"run `~/.mac-mini/machine/portless.sh` to move it\n" +
 			"- `macOS 27.2` is waiting and restarts the Mac, ending every session: " +
 			"install it in System Settings › General › Software Update",
 		"**Moved:**\n" +
 			"- `tuicr` 0.27.0 → 0.28.0 · minor\n" +
-			"- `npm:portless` 0.15.11 → 0.15.12 · patch · dev-URL proxy restarted\n" +
+			"- `npm:portless` 0.15.11 → 0.15.12 · patch\n" +
 			"- `gh` 2.103.2 → 2.103.3 · patch\n" +
 			"- `stripe-cli` 1.55.1 → 1.55.2 · patch",
 		"-# mac-mini",
@@ -89,7 +93,7 @@ var messageKinds = []struct {
 	{
 		name:   "a night that moved something",
 		marker: wording.MarkerInfo,
-		wants:  []string{"**Moved:**", "`node` 24.21.0 → 24.22.0 · minor · dev-URL proxy restarted", "mac-mini"},
+		wants:  []string{"**Moved:**", "`node` 24.21.0 → 24.22.0 · minor", "mac-mini"},
 		render: func(t *testing.T) string {
 			b := newBox(t)
 			b.current()

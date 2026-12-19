@@ -276,71 +276,104 @@ func TestWithNoUpdatesChannelTheSummaryStaysInTheLog(t *testing.T) {
 	harness.Wants(t, b.log.String(), "no updates channel is configured")
 }
 
-// The proxy daemon is root running a versioned path, so it is put back when — and only
-// when — the node or the portless under it moved.
-func TestTheProxyDaemonIsReinstalledWhenNodeMoves(t *testing.T) {
+// The proxy daemon is root running a versioned path, so it is only ever read here: what
+// matters is whether the two files it runs are still there, and whether the portless among
+// them is the one mise has now.
+func TestTheProxyDaemonIsCheckedAndNeverReinstalled(t *testing.T) {
 	for _, c := range []struct {
-		name  string
-		line  string
-		again bool
+		name    string
+		line    string
+		daemon  string
+		failing bool
+		waiting bool
 	}{
-		{"node moved", outdatedLine("node", "lts", "24.21.0", "24.22.0"), true},
-		{"portless moved", outdatedLine("npm:portless", "latest", "0.15.6", "0.15.8"), true},
-		{"something else moved", outdatedLine("python", "latest", "3.14.7", "3.15.0"), false},
+		{"nothing moved", "", portlessNow, false, false},
+		{"node moved", outdatedLine("node", "lts", "24.21.0", "24.22.0"), portlessNow, false, false},
+		{"portless moved", outdatedLine("npm:portless", "latest", "0.15.11", "0.15.12"), portlessWas, false, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b := newBox(t)
 			b.current()
-			b.moveTool(c.line)
+			if c.line != "" {
+				b.moveTool(c.line)
+			}
+			b.daemon(nodeWas, c.daemon+"/node_modules/portless/dist/cli.js")
 
 			b.update(false)
 
-			harness.Equal(t,
-				b.ran("sudo -n /usr/local/libexec/claude-root reinstall-portless"), c.again, "reinstalled")
+			harness.Equal(t, len(b.failing()) > 0, c.failing, "an incident")
+			harness.Equal(t, strings.Contains(b.summary(), "dev-URL proxy still runs"), c.waiting, "waiting on Tim")
+			for _, call := range b.matching("sudo") {
+				harness.Equal(t, call, appleInstallCall, "the one thing sudoed")
+			}
 		})
 	}
 }
 
-// The restart is news about the version that made it necessary, so it is read beside that
-// version rather than on a line of its own further down — and beside portless's where both
-// moved, a dev URL that is down being about portless far more often than about node.
-func TestTheProxyRestartGoesOnTheMoveItFollowedFrom(t *testing.T) {
-	t.Run("node and portless both moved", func(t *testing.T) {
-		b := newBox(t)
-		b.current()
-		b.moveTool(outdatedLine("node", "lts", "24.21.0", "24.22.0") +
-			outdatedLine("npm:portless", "latest", "0.15.11", "0.15.12"))
-
-		b.update(false)
-
-		harness.Wants(t, b.summary(), "`npm:portless` 0.15.11 → 0.15.12 · patch · dev-URL proxy restarted")
-		harness.Wants(t, b.summary(), "`node` 24.21.0 → 24.22.0 · minor\n")
-	})
-
-	t.Run("only node moved", func(t *testing.T) {
-		b := newBox(t)
-		b.current()
-		b.moveTool(outdatedLine("node", "lts", "24.21.0", "24.22.0"))
-
-		b.update(false)
-
-		harness.Wants(t, b.summary(), "`node` 24.21.0 → 24.22.0 · minor · dev-URL proxy restarted")
-	})
-}
-
-func TestAProxyReinstallThatFailsIsAnIncident(t *testing.T) {
+// portless moving is news Tim can act on when he likes: the proxy keeps working on the
+// version it has, and goes on being mentioned until he moves it.
+func TestAProxyOnTheOldPortlessIsWaitingOnTim(t *testing.T) {
 	b := newBox(t)
 	b.current()
-	b.moveTool(outdatedLine("node", "lts", "24.21.0", "24.22.0"))
-	b.fails("sudo -n /usr/local/libexec/claude-root reinstall-portless", "sudo: a password is required")
+	b.daemon(nodeWas, portlessWas+"/node_modules/portless/dist/cli.js")
+
+	b.update(false)
+
+	harness.Wants(t, b.summary(), "**Needs you:**\n- `npm:portless` 0.15.12 is installed and the dev-URL proxy "+
+		"still runs 0.15.11: run `~/.mac-mini/machine/portless.sh` to move it")
+	harness.Equal(t, len(b.failing()), 0, "steps left for the check")
+}
+
+// A path the plist names that is gone is root with nothing to run, which is every dev URL on
+// this Mac down — the one case here that is an incident.
+func TestAProxyWhoseFilesAreGoneIsAnIncident(t *testing.T) {
+	for _, which := range []string{"node", "cli.js"} {
+		t.Run(which, func(t *testing.T) {
+			cli := portlessWas + "/node_modules/portless/dist/cli.js"
+			b := newBox(t)
+			b.current()
+			b.daemon(nodeWas, cli)
+			if which == "node" {
+				b.gone[nodeWas] = true
+			} else {
+				b.gone[cli] = true
+			}
+
+			b.update(false)
+
+			failing := b.failing()
+			harness.Equal(t, len(failing), 1, "steps left for the check")
+			harness.Equal(t, failing[0].Step, "portless daemon", "the step")
+			harness.Equal(t, failing[0].Phrase, "find the files portless's proxy daemon runs", "the phrase")
+			harness.Wants(t, failing[0].Detail, "which is gone")
+			harness.Equal(t, failing[0].Action, "**Needs you:** `~/.mac-mini/machine/portless.sh` — "+
+				"until it runs, every dev URL on this Mac is down.", "the action")
+		})
+	}
+}
+
+// A plist that cannot be read is a daemon that is not installed, which is the same proxy down.
+func TestAProxyDaemonThatIsNotInstalledIsAnIncident(t *testing.T) {
+	b := newBox(t)
+	b.current()
+	b.fails(plutilNode, "Error: No such file or directory")
 
 	b.update(false)
 
 	failing := b.failing()
 	harness.Equal(t, len(failing), 1, "steps left for the check")
-	harness.Equal(t, failing[0].Phrase, "put portless's proxy daemon back", "the phrase")
-	harness.Wants(t, failing[0].Detail, "sudo: a password is required")
-	harness.Wants(t, failing[0].Action, "portless service install")
+	harness.Wants(t, failing[0].Detail, "No such file")
+}
+
+// A dry run takes the same readings, the check changing nothing in the first place.
+func TestADryRunChecksTheProxyDaemonToo(t *testing.T) {
+	b := newBox(t)
+	b.current()
+	b.daemon(nodeWas, portlessWas+"/node_modules/portless/dist/cli.js")
+
+	b.update(true)
+
+	harness.Wants(t, b.log.String(), "the dev-URL proxy still runs 0.15.11")
 }
 
 // launchd reads tailscale's plist once and the plist names the opt symlink, so the daemon

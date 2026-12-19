@@ -39,15 +39,6 @@
 # as the account. An action that needs root needs it for a path only root can
 # write, and assert-machine.sh reads this file to say so.
 #
-# reinstall-portless is the one named exception to that second rule, and nothing
-# else here may follow it. portless's root daemon already runs the account's own
-# node and the account's own JavaScript as root, which is portless's design rather
-# than this repository's choice, so reinstalling it opens no route that is not open
-# already; what it buys is that a `mise up` which moves node or portless does not
-# leave every dev server on this Mac without a proxy until Tim is awake.
-# assert-machine.sh reads the rule off every other action and that one function
-# apart.
-#
 # Installed as a copy at /usr/local/libexec/claude-root, which is the path the
 # sudoers rule names, by root-helper.sh.
 
@@ -75,11 +66,6 @@ allowed_daemons=(
   "dasd com.apple.dasd"
   "tailscale sh.brew.tailscale"
 )
-
-# The TLDs portless serves, which are PORTLESS_TLD in home/.zshenv. Spelled here
-# rather than read from the account's environment, so what root is asked to serve
-# is in the file Tim installs; assert-machine.sh fails when the two lists differ.
-portless_tlds=(localhost timche.dev)
 
 # How long each softwareupdate call is given. It is a network client with no
 # deadline of its own, and the nightly update that waits on this holds a lock while
@@ -194,8 +180,6 @@ list() {
   echo "Actions:"
   echo "  restart-daemon <name>  restart one of the daemons below"
   echo "  flush-dns              flush the DNS cache and signal mDNSResponder"
-  echo "  reinstall-portless     install portless's proxy daemon again, on the"
-  echo "                         node and portless the account has now"
   echo "  install-apple-updates  install the Apple updates that are waiting, need"
   echo "                         no restart and are not macOS itself"
   echo "  --list                 this"
@@ -204,8 +188,6 @@ list() {
   for entry in "${allowed_daemons[@]}"; do
     printf '  %-12s %s\n' "${entry%% *}" "${entry#* }"
   done
-  echo
-  echo "Proxy TLDs: ${portless_tlds[*]}"
   echo
   echo "Anything else is refused. To add a daemon, edit"
   echo "machine/system/libexec/claude-root in the mac-mini checkout and re-run"
@@ -304,76 +286,6 @@ flush_dns() {
   fi
 
   return "$status"
-}
-
-reinstall_portless() {
-  local user home node where cli tld
-  local args=()
-
-  for tld in "${portless_tlds[@]}"; do
-    args+=(--tld "$tld")
-  done
-
-  if [ "$dry_run" = true ]; then
-    echo "dry run: would install portless's proxy daemon again, with the" \
-         "account's own node and portless, serving ${args[*]}"
-    return 0
-  fi
-
-  require_root "reinstall-portless"
-  log_action reinstall-portless
-
-  # The account the Mac logs itself in as, read off the console rather than taken
-  # from the caller's environment, so what this installs is the proxy for the
-  # account whose dev servers it serves and not for whoever happened to call.
-  user="$(stat -f %Su /dev/console)"
-
-  if [ -z "$user" ] || [ "$user" = root ]; then
-    echo "claude-root: nobody is logged in at the console, so there is no" >&2
-    echo "account whose portless this would be." >&2
-    return 69
-  fi
-
-  # Asked of the account's own login shell, as the account, which is how
-  # install.sh asks it for the same kind of answer: mise decides which node and
-  # which portless are current, and a path written down here would be whichever
-  # version was current the day it was written. The last line of each, so that a
-  # profile with something to say does not become a path.
-  # shellcheck disable=SC2016 # the account's shell expands it, not this one
-  home="$(su -l "$user" -c 'printf "%s\n" "$HOME"' 2>/dev/null | tail -n 1)"
-  node="$(su -l "$user" -c 'mise which node' 2>/dev/null | tail -n 1)"
-  where="$(su -l "$user" -c 'mise where npm:portless' 2>/dev/null | tail -n 1)"
-
-  # The CLI file the package's own bin names, rather than what `mise which`
-  # answers: that is mise's shim, or under mise's aube installs a shell script
-  # in .bin, neither of which node can run, and a shim run as root resolves
-  # against root's own mise.
-  cli=""
-  if [ -x "$node" ] && [ -f "$where/node_modules/portless/package.json" ]; then
-    # shellcheck disable=SC2016 # node's template literal, not a shell expansion
-    cli="$("$node" -e '
-      const dir = process.argv[1], pkg = require(`${dir}/package.json`);
-      const bin = typeof pkg.bin === "string" ? pkg.bin : pkg.bin && pkg.bin.portless;
-      if (bin) console.log(require("path").resolve(dir, bin));
-    ' "$where/node_modules/portless" 2>/dev/null)"
-  fi
-
-  if [ ! -d "$home" ] || [ ! -x "$node" ] || [ -z "$cli" ] || [ ! -f "$cli" ]; then
-    echo "claude-root: $user's mise does not have both node and portless, so" >&2
-    echo "there is nothing to install the proxy from." >&2
-    return 69
-  fi
-
-  # node and the CLI file rather than the .bin link, whose shebang wants a node
-  # on PATH that this PATH deliberately does not have. HOME is the account's,
-  # since portless keeps its state, its CA and its routes under it and the
-  # clients read them there.
-  if ! env HOME="$home" "$node" "$cli" service install "${args[@]}"; then
-    echo "claude-root: portless would not install its daemon." >&2
-    return 69
-  fi
-
-  echo "installed portless's proxy daemon for $user, serving ${args[*]}"
 }
 
 # What softwareupdate has waiting that this Mac may install while nobody is at it,
@@ -524,10 +436,6 @@ case "$action" in
   flush-dns)
     [ $# -eq 0 ] || refuse "flush-dns takes no argument"
     flush_dns
-    ;;
-  reinstall-portless)
-    [ $# -eq 0 ] || refuse "reinstall-portless takes no argument"
-    reinstall_portless
     ;;
   install-apple-updates)
     [ $# -eq 0 ] || refuse "install-apple-updates takes no argument"

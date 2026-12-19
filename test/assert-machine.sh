@@ -421,23 +421,22 @@ check "the sudoers rule is a copy rather than a link" \
 # the three spellings, /private/tmp and /var/tmp both having /tmp inside them. A
 # bare ~ counts as well, which is why nothing in the helper's own output spells a
 # path that way.
-#
-# reinstall_portless is cut out before the read, being the one named exception:
-# portless's daemon runs the account's own node and JavaScript as root by
-# portless's own design, so reinstalling it reaches paths the account writes and
-# opens nothing that is not open already. Everything outside that one function is
-# held to the rule.
-check "no action but the portless reinstall reaches into a path the account can write" \
-  '! sed "/^reinstall_portless() {\$/,/^}\$/d" "$helper_source" |
-       grep -qE "NFSHomeDirectory|/Library/Logs|\\\$HOME|\\\$TMPDIR|/tmp|~/"'
+check "no action reaches into a path the account can write" \
+  '! grep -qE "NFSHomeDirectory|/Library/Logs|\\\$HOME|\\\$TMPDIR|/tmp|~/" "$helper_source"'
 
-# The TLDs the helper hands portless are the ones the account's shell tells every
-# client about, and the proxy serves what it was installed with — so a reinstall
-# with a list of its own would take a dev URL off the Mac.
-check "the helper's proxy TLDs are the ones home/.zshenv exports" \
-  'tlds="$(sed -n "s/^export PORTLESS_TLD=//p" "$root/home/.zshenv" | tr , " ")" &&
-   [ -n "$tlds" ] &&
-   "$helper_source" --list | grep -q "Proxy TLDs: $tlds"'
+# The proxy serves the TLDs it was installed with, and the account's shell tells
+# every client the ones in home/.zshenv — so an install with a list of its own
+# would take a dev URL off the Mac. portless.sh asks .zshenv's zsh for the list
+# and spells no TLD itself.
+check "portless.sh serves the TLDs home/.zshenv exports and no list of its own" \
+  'script="$root/machine/portless.sh" &&
+   tlds="$(sed -n "s/^export PORTLESS_TLD=//p" "$root/home/.zshenv")" && [ -n "$tlds" ] &&
+   grep -qF "zsh -c '"'"'print -r -- \$PORTLESS_TLD'"'"'" "$script" &&
+   code="$(grep -v "^[[:space:]]*#" "$script")" &&
+   ! printf "%s\n" "$code" | grep -qE -- "--tld [A-Za-z]" &&
+   for tld in $(printf "%s" "$tlds" | tr , " "); do
+     ! printf "%s\n" "$code" | grep -qF -e ",$tld" -e "$tld," -e "($tld" -e "$tld)" || exit 1
+   done'
 
 # What the account can actually run, which is the whole point of the thing. -k so
 # the answer comes from the sudoers rule rather than from a password typed a
@@ -487,7 +486,6 @@ fi
 check "the helper is executable in the checkout" '[ -x "$helper_source" ]'
 check "the helper lists the actions and the daemons it allows" \
   '"$helper_source" --list | grep -q "restart-daemon" &&
-   "$helper_source" --list | grep -q "reinstall-portless" &&
    "$helper_source" --list | grep -q "install-apple-updates" &&
    "$helper_source" --list | grep -q "com.apple.dasd" &&
    "$helper_source" --list | grep -q "sh.brew.tailscale"'
@@ -498,7 +496,6 @@ check "the helper lists the actions and the daemons it allows" \
 check "every action records itself in the system log before it acts" \
   'grep -q "log_action \"restart-daemon " "$helper_source" &&
    grep -q "log_action flush-dns" "$helper_source" &&
-   grep -q "log_action reinstall-portless" "$helper_source" &&
    grep -q "log_action install-apple-updates" "$helper_source"'
 check "the sudoers rule leaves that logging to the helper" \
   '! grep -qE "^[^#]*log_allowed" "$rendered/sudoers"'
@@ -515,24 +512,21 @@ check "the helper refuses restart-daemon with no name" \
 check "the helper refuses an argument the action does not take" \
   '! "$helper_source" restart-daemon dasd extra &&
    ! "$helper_source" flush-dns extra &&
-   ! "$helper_source" reinstall-portless extra &&
    ! "$helper_source" install-apple-updates extra &&
    ! "$helper_source" --list extra'
-# The action a session was told about and this file no longer has, which is worth
-# a case of its own: it has to be refused rather than quietly do nothing.
-check "the helper refuses the log action it used to have" \
-  '! "$helper_source" rotate-logs'
+# The actions a session was told about and this file no longer has, which are worth
+# a case of their own: each has to be refused rather than quietly do nothing.
+check "the helper refuses the actions it used to have" \
+  '! "$helper_source" rotate-logs && ! "$helper_source" reinstall-portless'
 check "the helper reads -- as the end of its options" \
   '"$helper_source" -- --list | grep -q "restart-daemon"'
 check "a dry run is no way past the allowlist" \
   '! CLAUDE_ROOT_DRY_RUN=1 "$helper_source" restart-daemon not-on-the-list &&
    ! CLAUDE_ROOT_DRY_RUN=1 "$helper_source" uname'
 check "an allowed action refuses rather than half-doing it without root" \
-  '! "$helper_source" flush-dns && ! "$helper_source" reinstall-portless &&
-   ! "$helper_source" install-apple-updates'
+  '! "$helper_source" flush-dns && ! "$helper_source" install-apple-updates'
 check "a dry run of an allowed action says what it would do and does nothing" \
   'CLAUDE_ROOT_DRY_RUN=1 "$helper_source" restart-daemon dasd | grep -q "dry run" &&
-   CLAUDE_ROOT_DRY_RUN=1 "$helper_source" reinstall-portless | grep -q "dry run" &&
    CLAUDE_ROOT_DRY_RUN=1 "$helper_source" install-apple-updates | grep -q "dry run"'
 
 # An update that restarts or shuts the Mac down ends every session running on it, so

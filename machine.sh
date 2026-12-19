@@ -62,6 +62,12 @@ fi
 # at.
 "$repo/machine/root-helper.sh"
 
+# After the root helper for the same reason, and not fatal: on a fresh Mac it runs
+# before install.sh has given mise a node and a portless, so it skips itself and
+# install.sh says to run it once they are there.
+portless_left=false
+"$repo/machine/portless.sh" || portless_left=true
+
 # After everything else, because it is an 11GB download and an Apple ID typed in
 # at the time: nothing in the run should wait behind that. A terminal is the whole
 # of the condition — with none there is nobody to type it, and the footer below
@@ -104,6 +110,11 @@ fi
 if [ ! -x /usr/local/libexec/claude-root ]; then
   echo "  - $repo/machine/root-helper.sh — a session still has no sudo of its own, so"
   echo "    every root command waits for you."
+fi
+
+if [ "$portless_left" = true ]; then
+  echo "  - $repo/machine/portless.sh — portless's proxy daemon is not on the node and"
+  echo "    portless mise has now; it said why above."
 fi
 
 if ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
